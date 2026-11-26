@@ -26,6 +26,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   gives the catchment's largest drainage area. At the default of 25 km² (the
   MERIT-Basins reach threshold) this should not happen; above it, small
   headwater outlets may need a lower threshold.
+- Data version v4: the basin databases (`basins{NN}.db`) have an index on
+  `l0_basins(nextdown, comid)` in place of the one on `nextdown` alone.
+  Tracing a watershed upstream now reads only that index, not one table page
+  per unit catchment. For the Amazon at its mouth, that query reads 9 MB
+  instead of 850 MB, and from a cold file cache it takes 1.4 s instead of
+  14.5 s. Only the basin databases changed. The default data folder is now
+  `v4`, so delineator downloads each megabasin's data files again on first
+  use, the unchanged rivers databases and rasters included. If you keep the
+  data in your own folder (`--data-dir`, `DELINEATOR_DATA_DIR`), the v3 basin
+  databases there still work, without the speed-up; download the new ones to
+  get it.
+- Data files now download from a folder for each data version, for example
+  `https://mghydro.com/watersheds/data/v4/basins62.db`. Publishing new data
+  no longer changes the files that older releases download, which would make
+  them fail their hash checks.
 
 ### Fixed
 
@@ -61,6 +76,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   229 km² watershed now takes 0.17 s instead of 1.33 s (warm file cache), and
   one of 12,500 km² 0.46 s instead of 1.62 s. Results are unchanged: they
   were identical on 731 test watersheds in all 60 megabasins.
+- The notice about data left over from an older version now lists old
+  version folders such as `v3`. Before, it noticed only the legacy `vector`
+  and `raster` folders and `delineator*` folders, so an old version folder
+  stayed on disk without a word.
 - With `cache=True`, a cache full of continent-sized watersheds took about
   600 MB. It now takes about 240 MB, because the cached upstream IDs are kept
   as a compact array instead of a list of Python integers.

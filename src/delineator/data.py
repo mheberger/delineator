@@ -13,9 +13,10 @@ DELINEATOR_DATA_DIR.
 """
 
 import logging
+import re
 from importlib.resources import files
 from pathlib import Path
-from delineator.download import _download_file, _local_path
+from delineator.download import BASE_URL, _download_file, _local_path
 from delineator.settings import DelineatorConfig, _resolve_default_data_dir
 from delineator.constants import DATA_DIR_NAME
 
@@ -23,21 +24,25 @@ logger = logging.getLogger(__name__)
 
 _STALE_WARNED = False
 
+# Names of version folders, the current one (DATA_DIR_NAME) and older ones: "v4", "v2.3"
+_VERSION_DIR = re.compile(r"v\d+(\.\d+)*")
+
 
 def _warn_stale_data(config: DelineatorConfig) -> None:
     """
     Warn once if data from an older package version is present.
 
     The current data lives in a version-named subdirectory of the data
-    directory (see DATA_DIR_NAME, currently 'v3'). When the data files change, that name
+    directory (see DATA_DIR_NAME, currently 'v4'). When the data files change, that name
     is bumped, so the corrected files download to a fresh folder and the
     buggy ones become unreachable. The old folders are not deleted
     automatically; this function logs a one-time warning listing them so
     the user can remove them to reclaim disk space.
 
-    Detects both the legacy un-versioned layout ("vector/", "raster/")
-    and any prior "delineator*" data folder. The warning fires at most
-    once per process, guarded by the module-level _STALE_WARNED flag.
+    Detects older version folders ("v3/", "v2.3/"), the legacy un-versioned
+    layout ("vector/", "raster/"), and any prior "delineator*" data folder.
+    The warning fires at most once per process, guarded by the module-level
+    _STALE_WARNED flag.
 
     Parameters
     ----------
@@ -66,7 +71,9 @@ def _warn_stale_data(config: DelineatorConfig) -> None:
         child for child in config.data_dir.iterdir()
         if child.is_dir()
         and child.name != DATA_DIR_NAME
-        and (child.name in ("vector", "raster") or child.name.startswith("delineator"))
+        and (child.name in ("vector", "raster")
+             or child.name.startswith("delineator")
+             or _VERSION_DIR.fullmatch(child.name))
     ]
     if stale:
         listing = "\n".join(f"  {p}" for p in stale)
@@ -122,7 +129,7 @@ def _find_data_file(relative_path: str, config: DelineatorConfig) -> Path | None
             f"Data file not found: {relative_path}\n"
             f"and could not be downloaded. \n"
             f"Run `delineator_download --basin ##`'` to fetch required data files, \n"
-            f"or visit https://mghydro.com/watersheds/data/ to download them manually, \n"
+            f"or visit {BASE_URL} to download them manually, \n"
             f"or check your data directory: {config.data_dir}"
         )
         return None
@@ -134,11 +141,11 @@ def _get_data_dir() -> Path:
 
     Note this is the base directory, not where the data files actually
     live. Data files are stored under a version-named subfolder of this
-    directory (see DATA_DIR_NAME, e.g. "v3"); that subfolder is
+    directory (see DATA_DIR_NAME, e.g. "v4"); that subfolder is
     appended downstream in _local_path(), not here. The layout looks like:
 
         <base_data_dir>/            <- this function returns this
-        ├── v3/          <- DATA_DIR_NAME: current data files
+        ├── v4/          <- DATA_DIR_NAME: current data files
         │    ├── acccum73.tif      <- raster data files
         │    ├── basins73.db       <- vector data files
         ├── v2.3/               <- stale; flagged by _warn_stale_data()

@@ -557,7 +557,7 @@ def test_downloader_default_data_dir_is_versioned(monkeypatch, tmp_path):
     """
     With the default data directory, downloader() puts files in a DATA_DIR_NAME subfolder.
 
-    Default-managed data lives in a version-named subfolder (for example "v3"),
+    Default-managed data lives in a version-named subfolder (for example "v4"),
     so regenerated data files land in a fresh folder instead of mixing with old
     ones. The test clears DELINEATOR_DATA_DIR and points the default user data
     directory at tmp_path.
@@ -570,3 +570,41 @@ def test_downloader_default_data_dir_is_versioned(monkeypatch, tmp_path):
 
     assert paths
     assert all(p.parent == tmp_path / DATA_DIR_NAME for p in paths)
+
+
+def test_download_url_has_the_data_version_folder():
+    """
+    Data files download from the server folder named after DATA_DIR_NAME.
+
+    Each data version lives in its own folder on the server, so publishing new
+    data doesn't change the files an older release downloads (and checks
+    against its own HASHES).
+    """
+    from delineator.constants import DATA_DIR_NAME
+    from delineator.download import _remote_url
+
+    assert _remote_url("basins62.db") == f"https://mghydro.com/watersheds/data/{DATA_DIR_NAME}/basins62.db"
+
+
+def test_stale_data_warning_lists_older_version_folders(monkeypatch, tmp_path, capsys):
+    """
+    The stale-data notice lists older version folders and legacy folders, not the current one.
+
+    After a DATA_DIR_NAME bump, the previous version folder (for example "v3")
+    still holds the old files. The notice should name it, along with the legacy
+    "vector"/"raster" layout, and leave the current folder and unrelated
+    folders out.
+    """
+    from types import SimpleNamespace
+    from delineator import data
+    from delineator.constants import DATA_DIR_NAME
+    for name in (DATA_DIR_NAME, "v3", "v2.3", "vector", "notes"):
+        (tmp_path / name).mkdir()
+    monkeypatch.setattr(data, "_STALE_WARNED", False)
+
+    data._warn_stale_data(SimpleNamespace(data_dir=tmp_path))
+
+    listed = {line.strip() for line in capsys.readouterr().out.splitlines()}
+    assert {str(tmp_path / n) for n in ("v3", "v2.3", "vector")} <= listed
+    assert str(tmp_path / DATA_DIR_NAME) not in listed
+    assert str(tmp_path / "notes") not in listed

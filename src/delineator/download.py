@@ -16,7 +16,10 @@ from delineator.settings import DelineatorConfig
 
 logger = logging.getLogger(__name__)
 
-BASE_URL = "https://mghydro.com/watersheds/data/"
+# Each data version has its own folder on the server, named like the local
+# folder (DATA_DIR_NAME). Publishing new data then leaves older releases
+# downloading the files that match their HASHES.
+BASE_URL = f"https://mghydro.com/watersheds/data/{DATA_DIR_NAME}/"
 
 
 def _local_path(relative_path: str, config: DelineatorConfig) -> Path:
@@ -24,7 +27,7 @@ def _local_path(relative_path: str, config: DelineatorConfig) -> Path:
     Return the full path to a data file.
 
     For the managed default directory, files live under a version-named
-    subfolder, e.g. C:\Users\<USER>\AppData\Local\delineator\v3\basins73.db
+    subfolder, e.g. C:\Users\<USER>\AppData\Local\delineator\v4\basins73.db
 
     For a custom (user-supplied) directory, files live directly in it, with
     no version subfolder, e.g. D:\GIS\delineator_data\basins73.db
@@ -38,7 +41,7 @@ def _remote_url(relative_path: str) -> str:
     """
     Returns the full download URL for a data file.
     This will be something like:
-      https://mghydro.com/watersheds/data/basins12.db
+      https://mghydro.com/watersheds/data/v4/basins12.db
     """
 
     posix_path = PurePosixPath(Path(relative_path))

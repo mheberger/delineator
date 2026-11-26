@@ -527,7 +527,8 @@ delineator_dir                    # show the data directory location
 ```
 
 You can also download these datasets manually by visiting:
-[https://mghydro.com/watersheds/data/](https://mghydro.com/watersheds/data/).
+[https://mghydro.com/watersheds/data/v4/](https://mghydro.com/watersheds/data/v4/),
+the folder for data version v4, which this release uses.
 
 Some regional datasets are up to 3 GB, so pre-downloading is recommended for 
 large basins.

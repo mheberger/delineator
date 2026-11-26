@@ -8,6 +8,12 @@
 # Why:
 #   The RTree spatial indexes already exist and work. The slow part was normal
 #   attribute lookup, especially l0_basins.nextdown and l0_basins.comid.
+#
+#   The nextdown index also holds comid (data version v4). The recursive
+#   upstream query (queries.get_upstream_comids) reads only those two columns,
+#   so SQLite can answer it from the index alone. With an index on nextdown
+#   only, every step read the table row as well, about one 4 KB page per
+#   upstream unit catchment: some 850 MB above the Amazon's mouth.
 # =============================================================================
 
 from pathlib import Path
@@ -49,6 +55,25 @@ def create_index(conn, table, column, index_name):
     print(f"    {index_name:<45} {time.perf_counter() - t0:>8.2f} s")
 
 
+def replace_index(conn, table, columns, index_name, old_index_name):
+    """Drop old_index_name and create index_name in one transaction."""
+    if not table_exists(conn, table):
+        print(f"    skip: table missing {table}")
+        return
+
+    t0 = time.perf_counter()
+
+    # Dropping first lets the new index reuse the old one's pages
+    conn.execute("BEGIN")
+    conn.execute(f"DROP INDEX IF EXISTS {old_index_name}")
+    conn.execute(
+        f"CREATE INDEX IF NOT EXISTS {index_name} ON {table}({columns})"
+    )
+    conn.commit()
+
+    print(f"    {index_name:<45} {time.perf_counter() - t0:>8.2f} s")
+
+
 def index_basins_db(db_file):
     print("")
     print("=" * 90)
@@ -69,11 +94,14 @@ def index_basins_db(db_file):
             "idx_l0_basins_comid_attr",
         )
 
-        create_index(
+        # Covering index for the upstream query (see the header). It replaces
+        # the index on nextdown alone, which it makes redundant.
+        replace_index(
             conn,
             "l0_basins",
-            "nextdown",
-            "idx_l0_basins_nextdown_attr",
+            "nextdown, comid",
+            "idx_l0_basins_nextdown_comid_attr",
+            old_index_name="idx_l0_basins_nextdown_attr",
         )
 
         create_index(
