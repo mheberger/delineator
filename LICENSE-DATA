@@ -38,6 +38,8 @@ megabasins.db)
 
   Derived from MERIT-Basins, licensed under CC BY-NC-SA 4.0.
   https://www.reachhydro.org/home/params/merit-basins
+  Redistributed with the permission of Ming Pan, one of the MERIT-Basins
+  authors.
   Changes: geometries were repaired, coastal catchments were added, unit
   catchments were aggregated into nested coarser levels, and the data were
   converted to SQLite databases with indexes.
