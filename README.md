@@ -2,7 +2,7 @@
 
 [![Python](https://img.shields.io/python/required-version-toml?tomlFilePath=https://raw.githubusercontent.com/mheberger/delineator/main/pyproject.toml)](https://pypi.org/project/delineator/)
 [![Release](https://img.shields.io/github/v/release/mheberger/delineator)](https://github.com/mheberger/delineator/releases)
-[![License](https://img.shields.io/github/license/mheberger/delineator)](https://github.com/mheberger/delineator/blob/main/LICENSE.txt)
+[![License](https://img.shields.io/github/license/mheberger/delineator)](#license)
 [![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.7314287-blue)](https://zenodo.org/badge/latestdoi/564865701)
 
 A Python package for fast, accurate watershed delineation for any point 
@@ -31,6 +31,7 @@ and [MERIT-Basins](https://www.reachhydro.org/home/params/merit-basins). Feature
 - [Interactive local web app](#interactive-local-web-app)
 - [Algorithm](#algorithm)
 - [Citation](#citation)
+- [License](#license)
 - [Contributing](#contributing)
 
 
@@ -654,6 +655,28 @@ homepage, this GitHub repository. Here's a BibTeX entry:
   url       = {https://github.com/mheberger/delineator}
 }
 ```
+
+Please also cite the data sources, MERIT Hydro and MERIT-Basins. The
+references are in [LICENSE-DATA](LICENSE-DATA).
+
+## License
+
+The `delineator` code is released under the [MIT License](LICENSE).
+
+The data files have a different license. The bundled Iceland data, and the
+files `delineator` downloads for other regions, are derived from MERIT Hydro
+and MERIT-Basins. They are released under
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). You
+may use, share and adapt them for non-commercial purposes, as long as you
+credit the sources. If you share an adapted version, you must release it
+under the same license. That includes the watershed and river files that
+`delineator` writes.
+
+MERIT Hydro is dual-licensed under CC BY-NC 4.0 and ODbL 1.0, and the data
+files use it under CC BY-NC 4.0. MERIT-Basins is licensed under CC BY-NC-SA
+4.0 only. It has no commercial option, so neither do the data files.
+[LICENSE-DATA](LICENSE-DATA) lists the sources, the changes made to them, and
+how to cite them.
 
 ## Contributing
 

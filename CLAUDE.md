@@ -64,6 +64,9 @@ listed in `constants.VALID_MEGABASINS`. Each megabasin needs four data files:
   The `.db`/`.tif` data files are gitignored, and hatchling drops VCS-ignored files from
   the build; `[tool.hatch.build] artifacts = ["src/delineator/data/**"]` in `pyproject.toml`
   is what forces the bundled Iceland data back into the wheel. Don't remove it.
+  The data files are CC BY-NC-SA 4.0 (derived from MERIT Hydro and MERIT-Basins),
+  not MIT, which is why `pyproject.toml` declares `license = "MIT AND CC-BY-NC-SA-4.0"`
+  and lists `LICENSE-DATA` in `license-files`.
 - Inside each `basins{NN}.db`: `l0_basins` is the raw MERIT unit catchments (a `nextdown`
   column encodes the drainage graph); `l1`–`l4` are pre-aggregated nested catchments at
   coarser sizes ("Hierarchical Spatial Aggregation"). Upstream traversal is a recursive

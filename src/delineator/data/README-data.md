@@ -12,6 +12,14 @@ easily view the data in QGIS or other GIS software.
 The four other data files are bundled data for Iceland that let you start using `delineator` as soon as it
 is installed, for testing and to demo the software. Iceland is megabasin \#27. 
 
+## License
+
+Unlike the `delineator` code (MIT), these data files are derived from MERIT Hydro and
+MERIT-Basins and are licensed under
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). See
+[LICENSE-DATA](https://github.com/mheberger/delineator/blob/main/LICENSE-DATA) for the
+sources, the changes made to them, and how to cite them.
+
 ## Rasters: `.tif` files
 
 - `accum27.tif` - Flow accumulation grid. Each pixel or grid cell represents the number of 

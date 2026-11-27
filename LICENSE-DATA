@@ -1,0 +1,61 @@
+Data license for delineator
+
+The delineator software is licensed under the MIT License (see LICENSE).
+The data files are not. They are derived from MERIT Hydro and MERIT-Basins,
+and are licensed under the Creative Commons Attribution-NonCommercial-
+ShareAlike 4.0 International License (CC BY-NC-SA 4.0):
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+This license covers:
+
+- the data bundled with the package in src/delineator/data/: megabasins.db,
+  basins27.db, rivers27.db, flowdir27.tif and accum27.tif
+- the data files the package downloads for the other megabasins:
+  basins{NN}.db, rivers{NN}.db, flowdir{NN}.tif and accum{NN}.tif
+
+You may use, share and adapt these files for non-commercial purposes, as
+long as you credit the sources below. If you share an adapted version, you
+must release it under the same license. The watershed and river files that
+delineator writes are derived from these data, so the same license applies
+if you share them.
+
+The files are provided as is, without warranty of any kind.
+
+
+SOURCES
+
+Flow direction and flow accumulation rasters (flowdir*.tif, accum*.tif)
+
+  Derived from MERIT Hydro, copyright 2019 the MERIT Hydro developers.
+  https://global-hydrodynamics.github.io/MERIT_Hydro/
+  MERIT Hydro is dual-licensed under CC BY-NC 4.0 and ODbL 1.0. These files
+  use it under CC BY-NC 4.0.
+  Changes: MERIT Hydro's 5° x 5° tiles were merged into one raster for each
+  megabasin.
+
+Catchment, river and megabasin databases (basins*.db, rivers*.db,
+megabasins.db)
+
+  Derived from MERIT-Basins, licensed under CC BY-NC-SA 4.0.
+  https://www.reachhydro.org/home/params/merit-basins
+  Changes: geometries were repaired, coastal catchments were added, unit
+  catchments were aggregated into nested coarser levels, and the data were
+  converted to SQLite databases with indexes.
+
+The changes were made by Matthew Heberger.
+
+
+CITATIONS
+
+If you use these data, please cite:
+
+Yamazaki, D., Ikeshima, D., Sosa, J., Bates, P. D., Allen, G. H., &
+Pavelsky, T. M. (2019). MERIT Hydro: A high-resolution global hydrography
+map based on latest topography datasets. Water Resources Research, 55,
+5053-5073. https://doi.org/10.1029/2019WR024873
+
+Lin, P., Pan, M., Beck, H. E., Yang, Y., Yamazaki, D., Frasson, R.,
+David, C. H., Durand, M., Pavelsky, T. M., Allen, G. H., Gleason, C. J., &
+Wood, E. F. (2019). Global reconstruction of naturalized river flows at
+2.94 million reaches. Water Resources Research.
+https://doi.org/10.1029/2019WR025287

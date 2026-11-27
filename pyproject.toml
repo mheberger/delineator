@@ -7,8 +7,10 @@ name = "delineator"
 description = "Global watershed delineation with MERIT-Hydro and MERIT-Basins data"
 version = "2.2.7"
 readme = "README.md"
-license = "MIT"
-license-files = ["LICENSE"]
+# The code is MIT. The bundled data files (src/delineator/data) are derived
+# from MERIT Hydro and MERIT-Basins and are CC BY-NC-SA 4.0; see LICENSE-DATA.
+license = "MIT AND CC-BY-NC-SA-4.0"
+license-files = ["LICENSE", "LICENSE-DATA"]
 authors = [
     {name = "Matthew Heberger", email = "matt@mghydro.com"},
 ]

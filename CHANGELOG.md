@@ -44,6 +44,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- The package now states the license of its data files. The bundled data,
+  and the files delineator downloads, are derived from MERIT Hydro and
+  MERIT-Basins and are licensed under CC BY-NC-SA 4.0, not MIT. Before, the
+  package declared only the MIT license. Its license is now
+  `MIT AND CC-BY-NC-SA-4.0`, and a new `LICENSE-DATA` file gives the
+  sources, the changes made to them, and how to cite them.
 - `write_outputs` now respects `round_coordinates=False`. Before, it always
   rounded the watershed and river coordinates to 6 decimal places, and it did
   so in place, changing the GeoDataFrames passed to it.
