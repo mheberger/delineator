@@ -1,5 +1,5 @@
 """
-Pilot benchmark: delineator vs. pysheds vs. TauDEM, warm and cold, repeated.
+Benchmark: delineator vs. pysheds vs. TauDEM, warm and cold, repeated.
 
 Two scenarios:
 
@@ -17,41 +17,63 @@ cold   One-off use. Before each run, the files that tool reads are purged
        Python start-up and imports. Python and its libraries stay in the file
        cache, as they would on a machine that has used them recently.
 
-Each round/repetition visits every (tool, outlet) once in a freshly shuffled,
-seeded order, so drift (heat, background tasks) spreads over all tools.
+Each warm round or cold repetition visits every (tool, outlet) once, in a
+freshly shuffled, seeded order, so drift (heat, background tasks) spreads
+over all tools. Tools can have different numbers of repetitions
+(warm_rounds and cold_reps in the config, or --warm-rounds/--cold-reps). A
+tool with fewer than the most-repeated tool takes part in evenly spaced
+rounds, so its runs still span the whole run.
 
-Results go to results/<timestamp>/: results.jsonl (one record per setup or
-delineation), metadata.json (machine, software, data files, settings), and
-logs/ (each worker's stderr, including TauDEM's own output).
+Before the first timed block, every CPU runs flat out for --heat-soak
+seconds (default 120). Timing then starts at the speed the CPU can sustain,
+not during its first minute of turbo boost.
 
-Examples:
-    python run_pilot.py                              # full pilot: 5 warm rounds, 3 cold reps
-    python run_pilot.py --quick                      # smoke test: 2 Iceland outlets, 1 round, 1 rep
-    python run_pilot.py --scenarios cold --cold-reps 5 --tools delineator pysheds
-Then: python summarize.py results/<timestamp>
+Results go to results/<timestamp>/ next to the config file: results.jsonl
+(one record per setup or delineation), metadata.json (machine, software,
+data files, settings), and logs/ (each worker's stderr, including TauDEM's
+own output).
+
+Examples, from a folder holding bench_config.json and the prepared outlets:
+    python ..\\harness\\run_bench.py --config bench_config.json --outlets outlets.csv
+    python ..\\harness\\run_bench.py --config bench_config.json --outlets outlets.csv --quick
+    python ..\\harness\\run_bench.py ... --warm-rounds 5 delineator=20 --cold-reps 3
+Then: python ..\\harness\\summarize.py results\\<timestamp>
 """
 
 import argparse
 import csv
 import json
+import os
 import random
 import subprocess
 import sys
 import threading
+from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime
 from pathlib import Path
 from time import perf_counter
 
-HERE = Path(__file__).resolve().parent
-HARNESS = HERE.parent / "harness"
-REPO = HERE.parent.parent
+HARNESS = Path(__file__).resolve().parent
+REPO = HARNESS.parent.parent
 sys.path.insert(0, str(HARNESS))
 
 import machine_info  # noqa: E402
 import winperf  # noqa: E402
 from tools import TOOLS  # noqa: E402
 
-QUICK_IDS = [6401310, 6401120]
+# Peak committed memory per flow-direction cell, measured in the pilot
+# (megabasins 23 and 62). Used only to warn about runs that will not fit.
+BYTES_PER_CELL = {"pysheds": 14.5, "taudem": 9.3}
+
+# A run "paged" if the system wrote this much out to make room in memory, or,
+# in a warm run (data files cached), read this much in. Background activity
+# stays under ~100 MB; summarize.py uses the same rule.
+PAGING_FLAG_MB = 500
+
+
+def looks_paged(r: dict) -> bool:
+    out_mb, in_mb = r.get("system_paged_out_mb") or 0, r.get("system_paged_in_mb") or 0
+    return out_mb > PAGING_FLAG_MB or (r.get("scenario") == "warm" and in_mb > PAGING_FLAG_MB)
 
 
 def load_config(path: Path) -> dict:
@@ -61,18 +83,77 @@ def load_config(path: Path) -> dict:
     return cfg
 
 
-def load_outlets(path: Path, ids) -> list[dict]:
+def load_outlets(path: Path) -> list[dict]:
     rows = list(csv.DictReader(path.open(newline="", encoding="utf-8")))
-    outlets = [{"id": int(r["id"]), "megabasin": int(r["megabasin"]),
-                "lat": float(r["lat"]), "lng": float(r["lng"])} for r in rows]
-    if ids:
-        outlets = [o for o in outlets if o["id"] in set(ids)]
-    return outlets
+    return [{"id": int(r["id"]), "megabasin": int(r["megabasin"]),
+             "lat": float(r["lat"]), "lng": float(r["lng"]),
+             "accum_pixels": int(r["accum_pixels"]) if r.get("accum_pixels") else None} for r in rows]
+
+
+def resolve_reps(from_config, from_cli, default: int, tools) -> dict:
+    """
+    Repetitions per tool. Each source is an int (every tool), a {tool: n}
+    dict, or CLI words like "5" and "delineator=20". The CLI overrides the
+    config, and later words override earlier ones.
+    """
+    reps = {t: default for t in tools}
+
+    def apply(spec, strict):
+        if spec is None:
+            return
+        if isinstance(spec, int):
+            spec = [str(spec)]
+        elif isinstance(spec, dict):
+            spec = [f"{k}={v}" for k, v in spec.items()]
+        for word in spec:
+            if "=" not in word:
+                reps.update({t: int(word) for t in reps})
+                continue
+            tool, n = word.split("=", 1)
+            if tool not in TOOLS:
+                raise SystemExit(f"Unknown tool in repetitions: {tool}")
+            if tool in reps:
+                reps[tool] = int(n)
+            elif strict:
+                raise SystemExit(f"Repetitions given for {tool}, which is not in --tools")
+
+    apply(from_config, strict=False)
+    apply(from_cli, strict=True)
+    return reps
+
+
+def spread_rounds(n: int, total: int) -> set[int]:
+    """n of the round numbers 0 .. total-1, evenly spaced."""
+    return {min(total - 1, int((k + 0.5) * total / n)) for k in range(n)}
+
+
+def _spin(seconds: float) -> int:
+    end, x = perf_counter() + seconds, 0
+    while perf_counter() < end:
+        for i in range(10_000):
+            x += i * i
+    return x
+
+
+def heat_soak(seconds: float) -> None:
+    if seconds <= 0:
+        return
+    n = os.cpu_count() or 1
+    print(f"Heat soak: {n} logical CPUs busy for {seconds:.0f} s, so timing starts at sustained speed")
+    with ProcessPoolExecutor(max_workers=n) as pool:
+        list(pool.map(_spin, [seconds] * n))
+
+
+def raster_cells(path: Path) -> int:
+    import rasterio
+    with rasterio.open(path) as src:
+        return src.width * src.height
 
 
 class Runner:
-    def __init__(self, args, cfg: dict, out: Path):
+    def __init__(self, args, cfg: dict, out: Path, warm_reps: dict, cold_reps: dict):
         self.args, self.cfg, self.out = args, cfg, out
+        self.warm_reps, self.cold_reps = warm_reps, cold_reps
         self.config_path = out / "bench_config.resolved.json"
         self.config_path.write_text(json.dumps(cfg, indent=2))
         (out / "logs").mkdir()
@@ -121,6 +202,9 @@ class Runner:
                         if record["kind"] == "outlet":
                             record["wall_since_launch_s"] = done_at.get(record["order"])
                             self.report(record)
+                        elif record["kind"] == "setup" and record["status"] != "ok":
+                            print(f"    !! setup failed{' (out of memory)' if record.get('out_of_memory') else ''}: "
+                                  f"{record.get('error', '')[:120]}")
                         self.write(record)
                     else:
                         log.write(line)
@@ -138,7 +222,9 @@ class Runner:
         flag = " (warm-up)" if r.get("warmup") else ""
         status = "" if r["status"] == "ok" else f"  {r['status'].upper()}: {r.get('error', '')[:120]}"
         wall = f", {r['wall_since_launch_s']:.2f} s from launch" if r["scenario"] == "cold" else ""
-        print(f"    {r['tool']:<10} {r['id']:>8}  {r['total_s']:8.2f} s{wall}{flag}{status}")
+        paging = (f", PAGED (out {r.get('system_paged_out_mb') or 0:,.0f} MB, "
+                  f"in {r.get('system_paged_in_mb') or 0:,.0f} MB)" if looks_paged(r) else "")
+        print(f"    {r['tool']:<10} {r['id']:>8}  {r['total_s']:8.2f} s{wall}{paging}{flag}{status}")
 
     @staticmethod
     def prewarm(paths) -> None:
@@ -153,13 +239,15 @@ class Runner:
         # large allocations (pysheds peaks at ~24 GB on the Amazon) can push
         # them out of the cache, and the warm scenario promises a warm cache.
         megabasins = sorted({o["megabasin"] for o in outlets})
-        for rnd in range(self.args.warm_rounds):
-            blocks = [(t, mb) for t in self.tools for mb in megabasins]
+        total = max(self.warm_reps.values())
+        rounds = {t: spread_rounds(n, total) for t, n in self.warm_reps.items() if n > 0}
+        for rnd in range(total):
+            blocks = [(t, mb) for t in self.tools if rnd in rounds.get(t, ()) for mb in megabasins]
             rng.shuffle(blocks)
             for tool, mb in blocks:
                 batch = [o for o in outlets if o["megabasin"] == mb]
                 rng.shuffle(batch)
-                print(f"[warm round {rnd + 1}/{self.args.warm_rounds}] {tool}, megabasin {mb}")
+                print(f"[warm round {rnd + 1}/{total}] {tool}, megabasin {mb}")
                 self.prewarm(self.files(tool, mb))
                 self.run_worker(tool, mb, batch, warmup=True,
                                 tags={"scenario": "warm", "round": rnd},
@@ -175,8 +263,10 @@ class Runner:
         if calibration["ratio"] < 3:
             print("  WARNING: cold and warm reads are hard to tell apart on this storage; "
                   "purge checks are unreliable")
-        for rep in range(self.args.cold_reps):
-            items = [(t, o) for t in self.tools for o in outlets]
+        total = max(self.cold_reps.values())
+        reps = {t: spread_rounds(n, total) for t, n in self.cold_reps.items() if n > 0}
+        for rep in range(total):
+            items = [(t, o) for t in self.tools if rep in reps.get(t, ()) for o in outlets]
             rng.shuffle(items)
             for i, (tool, outlet) in enumerate(items, 1):
                 checks = [winperf.purge_and_verify(p, calibration["threshold_us"])
@@ -186,8 +276,7 @@ class Runner:
                     print(f"    WARNING: purge did not take for "
                           f"{[Path(c['file']).name for c in checks if not c['ok']]} "
                           f"(is another program holding the file open?)")
-                print(f"[cold rep {rep + 1}/{self.args.cold_reps}, {i}/{len(items)}] "
-                      f"{tool}, outlet {outlet['id']}")
+                print(f"[cold rep {rep + 1}/{total}, {i}/{len(items)}] {tool}, outlet {outlet['id']}")
                 self.run_worker(tool, outlet["megabasin"], [outlet], warmup=False,
                                 tags={"scenario": "cold", "rep": rep, "purge_ok": purge_ok,
                                       "purge_checks": checks},
@@ -197,33 +286,43 @@ class Runner:
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--outlets", type=Path, default=HERE / "pilot_outlets.csv")
-    p.add_argument("--config", type=Path, default=HERE / "bench_config.json")
+    p.add_argument("--config", type=Path, required=True, help="bench_config.json")
+    p.add_argument("--outlets", type=Path, required=True, help="CSV from prepare_outlets.py")
     p.add_argument("--tools", nargs="+", default=list(TOOLS), choices=list(TOOLS))
     p.add_argument("--scenarios", nargs="+", default=["warm", "cold"], choices=["warm", "cold"])
     p.add_argument("--ids", nargs="+", type=int, help="only these outlet ids")
-    p.add_argument("--warm-rounds", type=int, default=5)
-    p.add_argument("--cold-reps", type=int, default=3)
+    p.add_argument("--warm-rounds", nargs="+", metavar="N|TOOL=N",
+                   help="warm rounds, for every tool or per tool (default: config, else 5)")
+    p.add_argument("--cold-reps", nargs="+", metavar="N|TOOL=N",
+                   help="cold repetitions, for every tool or per tool (default: config, else 3)")
     p.add_argument("--seed", type=int, default=2026)
+    p.add_argument("--heat-soak", type=float, default=120, help="seconds of full CPU load first (0: none)")
     p.add_argument("--block-timeout", type=float, default=7200, help="seconds per warm block")
     p.add_argument("--cold-timeout", type=float, default=3600, help="seconds per cold run")
     p.add_argument("--quick", action="store_true",
-                   help=f"smoke test: outlets {QUICK_IDS}, 1 warm round, 1 cold rep")
+                   help="smoke test: the two outlets with the fewest upstream cells (or --ids), "
+                        "1 warm round, 1 cold rep, no heat soak")
     p.add_argument("--label", default="", help="appended to the results folder name")
     args = p.parse_args()
-    if args.quick:
-        args.ids = args.ids or QUICK_IDS
-        args.warm_rounds, args.cold_reps = 1, 1
-        args.label = args.label or "quick"
 
     cfg = load_config(args.config)
-    outlets = load_outlets(args.outlets, args.ids)
+    outlets = load_outlets(args.outlets)
+    if args.ids:
+        outlets = [o for o in outlets if o["id"] in set(args.ids)]
+    elif args.quick:
+        outlets = sorted(outlets, key=lambda o: (o["accum_pixels"] is None, o["accum_pixels"] or 0))[:2]
     if not outlets:
         raise SystemExit("No outlets selected")
+    if args.quick:
+        args.warm_rounds, args.cold_reps, args.heat_soak = ["1"], ["1"], 0
+        args.label = args.label or "quick"
+    warm_reps = resolve_reps(cfg.get("warm_rounds"), args.warm_rounds, 5, args.tools)
+    cold_reps = resolve_reps(cfg.get("cold_reps"), args.cold_reps, 3, args.tools)
+
     stamp = datetime.now().strftime("%Y-%m-%d_%H%M")
-    out = HERE / "results" / (stamp + (f"_{args.label}" if args.label else ""))
+    out = args.config.resolve().parent / "results" / (stamp + (f"_{args.label}" if args.label else ""))
     out.mkdir(parents=True)
-    runner = Runner(args, cfg, out)
+    runner = Runner(args, cfg, out, warm_reps, cold_reps)
     rng = random.Random(args.seed)
 
     megabasins = sorted({o["megabasin"] for o in outlets})
@@ -232,11 +331,18 @@ def main() -> int:
     if missing:
         raise SystemExit(f"Missing data files: {missing}")
 
+    print(f"{len(outlets)} outlets in {len(megabasins)} megabasins. Repetitions: warm {warm_reps}, "
+          f"cold {cold_reps}")
     print("Collecting machine information")
     meta = machine_info.collect(all_files + [Path(cfg["scratch_dir"])], REPO,
                                 cfg.get("mpiexec", "mpiexec"), cfg.get("gagewatershed", "GageWatershed"))
+    cells = {mb: raster_cells(Path(cfg["pysheds_fdir"].format(mb=mb))) for mb in megabasins}
+    estimates = {t: {mb: BYTES_PER_CELL[t] * n / 2**30 for mb, n in cells.items()}
+                 for t in runner.tools if t in BYTES_PER_CELL}
     meta.update(arguments={k: (str(v) if isinstance(v, Path) else v) for k, v in vars(args).items()},
-                config=cfg, outlets=outlets, data_files=machine_info.file_inventory(all_files))
+                config=cfg, outlets=outlets, data_files=machine_info.file_inventory(all_files),
+                repetitions={"warm": warm_reps, "cold": cold_reps}, raster_cells=cells,
+                memory_estimate_gb=estimates)
     if not meta["on_ac_power"]:
         print("WARNING: not on mains power; laptops throttle on battery")
     av = meta.get("antivirus") or {}
@@ -250,15 +356,18 @@ def main() -> int:
             print("Defender real-time protection is on. Windows shows its exclusions only to "
                   "administrators, so they are not recorded; note them yourself (e.g. with --label)")
     available_gb = meta["memory_mb"]["available_mb"] / 1024
-    if "pysheds" in runner.tools and 62 in megabasins and available_gb < 26:
-        print(f"WARNING: {available_gb:.0f} GB of RAM free. pysheds needs about 24 GB for the "
-              f"Amazon at its mouth (TauDEM about 16 GB); close other programs, or the runs will "
-              f"page to disk and the timings will be slow and noisy")
+    for tool, by_mb in estimates.items():
+        over = {mb: gb for mb, gb in by_mb.items() if gb > available_gb}
+        if over:
+            print(f"WARNING: {available_gb:.0f} GB of RAM free, but {tool} probably needs more in "
+                  f"megabasins {', '.join(f'{mb} (~{gb:.0f} GB)' for mb, gb in over.items())}. "
+                  f"Those runs will page to disk or fail; summarize.py marks them.")
     (out / "metadata.json").write_text(json.dumps(meta, indent=2, default=str))
 
     if not winperf.prevent_idle_sleep():
         print("WARNING: could not stop Windows from idle-sleeping during the run")
     started = perf_counter()
+    heat_soak(args.heat_soak)
     if "warm" in args.scenarios:
         runner.warm(outlets, rng)
     if "cold" in args.scenarios:
@@ -266,7 +375,7 @@ def main() -> int:
     meta["elapsed_s"] = perf_counter() - started
     (out / "metadata.json").write_text(json.dumps(meta, indent=2, default=str))
     print(f"Done in {meta['elapsed_s'] / 60:.1f} min. Results in {out}")
-    print(f"Summarize with:  python summarize.py \"{out}\"")
+    print(f"Summarize with:  python \"{HARNESS / 'summarize.py'}\" \"{out}\"")
     return 0
 
 

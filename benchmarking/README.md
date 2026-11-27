@@ -25,6 +25,8 @@ experiments. The folder structure is as follows:
 	├─📁 Experiment 2 - check accuracy\
 	├─📁 Experiment 3 - benchmark speed, vary basin area\
 	├─📁 Experiment 4 - benchmark speed, vary input size\
+	├─📁 harness\
+	├─📁 Pilot - fair speed comparison\
 	├─Benchmarking Results.xlsx
 	└─README.md
 ```
@@ -69,6 +71,39 @@ after the preliminaries are taken care of. For example, with TauDEM, the first s
 of snapping pour points is done in batch mode for many outlets at once and outputs
 a shapefile which is the input for the next step. I have not included this in the 
 benchmarking. 
+
+## Re-running Experiments 3 and 4 (November 2026)
+
+Experiments 3 and 4 are being re-run with a shared harness in `harness\`, after
+a pilot in `Pilot - fair speed comparison\`. The pilot's README explains the
+method: every tool starts from the same pre-snapped cell centre and stops at
+a polygon in memory; warm (batch) and cold (one-off, file cache purged)
+scenarios are timed separately; each tool is repeated, in shuffled order, and
+reported as a median with its spread. CPU time, bytes read, peak memory and
+paging are recorded for every run.
+
+| Script in `harness\` | Purpose |
+|---|---|
+| `prepare_outlets.py` | Moves each requested outlet to the centre of its grid cell, snapping first if asked |
+| `run_bench.py` | Runs the warm and cold scenarios; writes `results\<timestamp>\` next to the config |
+| `summarize.py` | Tables from a results folder: `summary.md` plus CSVs |
+| `tools.py`, `worker.py` | The three tools behind one interface, and the per-block worker process |
+| `winperf.py`, `machine_info.py` | Windows accounting, cache purge and paging counter; machine and software metadata |
+
+Each experiment folder holds its `bench_config.json` (data paths and
+repetitions per tool) and its prepared outlets. From that folder:
+
+```powershell
+..\..\.venv\Scripts\python.exe ..\harness\run_bench.py --config bench_config.json --outlets expt3_outlets_prepared.csv --quick
+..\..\.venv\Scripts\python.exe ..\harness\run_bench.py --config bench_config.json --outlets expt3_outlets_prepared.csv
+..\..\.venv\Scripts\python.exe ..\harness\summarize.py "results\<timestamp>"
+```
+
+Use `expt4_outlets_prepared.csv` in Experiment 4. Run from a plain PowerShell
+window, on mains power, with other programs closed: pysheds needs up to
+about 24 GB in Experiment 3 and probably more than the free memory in nine of
+Experiment 4's megabasins, which the summary then marks as paged or out of
+memory.
 
 ## Computer specs
 

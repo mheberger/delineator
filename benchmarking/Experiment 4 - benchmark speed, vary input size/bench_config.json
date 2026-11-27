@@ -1,0 +1,11 @@
+{
+  "delineator_data_dir": "C:/Users/mheberger/Documents/watershed_app/static/data",
+  "pysheds_fdir": "C:/Users/mheberger/Documents/watershed_app/static/data/flowdir{mb}.tif",
+  "taudem_fdir": "C:/Data/GIS/MERITHydro/fdir_taudem/flowdir{mb}.tif",
+  "taudem_processes": 4,
+  "mpiexec": "mpiexec",
+  "gagewatershed": "GageWatershed",
+  "scratch_dir": "_scratch",
+  "warm_rounds": {"delineator": 10, "pysheds": 5, "taudem": 3},
+  "cold_reps": {"delineator": 6, "pysheds": 3, "taudem": 3}
+}

@@ -7,12 +7,15 @@ the polynomial fits. The pilot measures how noisy each tool's timings are on
 10 outlets, so the main runs can use enough repetitions. Its summary also
 previews the tables the paper will need.
 
-The reusable parts live in [`../harness/`](../harness/), so that
-Experiments 3 and 4 can be re-run the same way.
+The scripts live in [`../harness/`](../harness/), and Experiments 3 and 4
+are re-run with the same ones. This folder holds the pilot's config, its
+outlets and its results. Since the pilot ran, the harness has gained
+per-tool repetition counts, a CPU heat soak before the first timed block,
+and a paging counter. The summary now aims for a 5% standard error, not 2%.
 
 ## What makes the comparison fair
 
-1. **Same input, same watershed.** `prepare_outlets.py` snaps each outlet
+1. **Same input, same watershed.** `harness/prepare_outlets.py` snaps each outlet
    once and moves it to the exact centre of the snapped cell. All three
    tools read the same 3-arcsecond MERIT-Hydro grid (identical transform
    and size for megabasins 23, 27 and 62), so every tool gets the same cell
@@ -82,44 +85,55 @@ they would on any machine that has used them recently.
 
 | File | Purpose |
 |---|---|
-| `prepare_outlets.py` | Picks the 10 pilot outlets from Experiment 3 and pre-snaps them; writes `pilot_outlets.csv` (already done) |
 | `pilot_outlets.csv` | The outlets: requested and snapped coordinates, grid cell, upstream cell count, area |
 | `bench_config.json` | Data paths, number of MPI processes for TauDEM, scratch folder |
-| `run_pilot.py` | Runs the scenarios; writes `results/<timestamp>/` |
-| `summarize.py` | Tables from a results folder: `summary.md` plus CSVs |
+| `results/` | One folder per run |
+| `../harness/prepare_outlets.py` | Pre-snaps outlets to cell centres |
+| `../harness/run_bench.py` | Runs the scenarios; writes `results/<timestamp>/` next to the config |
+| `../harness/summarize.py` | Tables from a results folder: `summary.md` plus CSVs |
 | `../harness/tools.py` | The three tools behind one interface |
 | `../harness/worker.py` | The per-block worker process |
-| `../harness/winperf.py` | Job-object accounting, cache purge, power and memory status |
+| `../harness/winperf.py` | Job-object accounting, cache purge, paging counter, power and memory status |
 | `../harness/machine_info.py` | Machine and software metadata |
 
 Pilot outlets: two in Iceland (27), three in Western Europe (23) and five in
 the Amazon basin (62), from about 100 km² to 5.9 million km² (the Amazon at
-its mouth).
+its mouth). They are these Experiment 3 outlets: 6401310 and 6401120
+(Iceland, ~100 and ~7,300 km²); 6604635, 6118800 (Somme) and 6335070 (Rhine
+at Andernach), ~100 to ~140,000 km²; 3649511, 3618730, 3618052 (Rio Negro),
+3627035 (Madeira at Humaita) and 9 (Amazon at its mouth).
 
 ## Running it
 
 ```powershell
 cd "benchmarking\Pilot - fair speed comparison"
-..\..\.venv\Scripts\python.exe run_pilot.py --quick      # 2-3 min smoke test on two Iceland outlets
-..\..\.venv\Scripts\python.exe run_pilot.py              # the pilot: 5 warm rounds, 3 cold repetitions
-..\..\.venv\Scripts\python.exe summarize.py "results\<timestamp>"
+# Recreate pilot_outlets.csv (already done)
+..\..\.venv\Scripts\python.exe ..\harness\prepare_outlets.py "..\Experiment 3 - benchmark speed, vary basin area\expt3_outlets.csv" pilot_outlets.csv --config bench_config.json --ids 6401310 6401120 6604635 6118800 6335070 3649511 3618730 3618052 3627035 9
+# 2-3 min smoke test on the two smallest outlets
+..\..\.venv\Scripts\python.exe ..\harness\run_bench.py --config bench_config.json --outlets pilot_outlets.csv --quick
+# The pilot: 5 warm rounds, 3 cold repetitions
+..\..\.venv\Scripts\python.exe ..\harness\run_bench.py --config bench_config.json --outlets pilot_outlets.csv
+..\..\.venv\Scripts\python.exe ..\harness\summarize.py "results\<timestamp>"
 ```
 
 Useful options: `--tools`, `--scenarios warm|cold`, `--ids`,
-`--warm-rounds`, `--cold-reps`, `--seed`, and `--label`.
+`--warm-rounds` and `--cold-reps` (a number for every tool, or `TOOL=N`),
+`--heat-soak`, `--seed`, and `--label`.
 
-The full pilot should take about 3–3.5 hours: roughly 25 minutes per warm
-round and 25 minutes per cold repetition. The Amazon at its mouth dominates:
-on the smoke test it took about 17 s with delineator, 155 s with pysheds and
-167 s with TauDEM.
+The full pilot took 2 h 16 min on 25 November 2026 (results in
+`results/2026-11-25_2010/`): about 13 minutes per warm round and 16 per cold
+repetition. The Amazon at its mouth dominates: warm, it took about 12 s with
+delineator, 102 s with pysheds and 149 s with TauDEM.
 
 ### Before a run whose numbers you will use
 
 - **Free up memory.** At the Amazon's mouth, pysheds peaks at about 24 GB of
   committed memory and TauDEM at about 16 GB. With other programs open, only
   18–20 GB of this laptop's 32 GB was free, so those runs page to disk.
-  `run_pilot.py` warns when less than 26 GB is free. Each worker's setup
-  record stores the free memory at its start.
+  `run_bench.py` estimates each tool's peak from the raster size and warns
+  about megabasins that won't fit in the free memory. Each worker's setup
+  record stores the free memory at its start, and every record stores how
+  much the system paged meanwhile.
 - Plug in the laptop and set the power mode to *Best performance*. It was
   already set that way when this was written; `metadata.json` records it.
 - Close QGIS, browsers, `delineator_serve`, and anything else that reads the
@@ -130,7 +144,7 @@ on the smoke test it took about 17 s with delineator, 155 s with pysheds and
   reads. Either add exclusions for the data folders and `_scratch`, or leave
   them out, but say which in the paper. `metadata.json` (under
   `antivirus`) always records whether real-time protection was on. Windows
-  shows the exclusion list only to administrators, so run `run_pilot.py`
+  shows the exclusion list only to administrators, so run `run_bench.py`
   from an administrator PowerShell if you want it to record which data
   folders were excluded; otherwise note it yourself, e.g. with
   `--label defender_excluded`.
@@ -142,18 +156,20 @@ on the smoke test it took about 17 s with delineator, 155 s with pysheds and
 - `results.jsonl`: one record per worker setup (`kind = setup`), per
   delineation (`kind = outlet`), and per worker exit (`kind = end`, with
   peak memory). Outlet records hold `total_s`, `wall_since_launch_s` (cold
-  runs), the phases, CPU time, bytes read and written, area and vertex
-  count.
-- `metadata.json`: machine, software, data files, settings, and the purge
-  calibration.
+  runs), the phases, CPU time, bytes read and written, the system's paging
+  (`system_paged_in_mb`), area and vertex count.
+- `metadata.json`: machine, software, data files, settings, repetitions per
+  tool, raster sizes, memory estimates, and the purge calibration.
 - `logs/`: each worker's stderr, including TauDEM's output.
 - After `summarize.py`: `summary.md`, `timings.csv`, `setup.csv`,
   `speedups.csv`, `areas.csv`, `phases.csv`, `resources.csv`,
-  `peak_memory.csv`.
+  `memory.csv`.
 
 `summarize.py` ends with the number of repetitions each tool needs, in each
-scenario, for the standard error of every outlet's median to be within 2%.
-The noisiest outlet sets it.
+scenario, for the standard error of every outlet's median to be within 5%.
+The noisiest outlet sets it. It gives two estimates: one from the standard
+deviation, which a single outlier inflates, and one from the interquartile
+range, which it doesn't.
 
 ## Limitations
 

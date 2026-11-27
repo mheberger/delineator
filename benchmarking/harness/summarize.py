@@ -1,6 +1,7 @@
 """
-Summarize a pilot run: medians and spread, setup costs, speedups, area
-agreement, resource use, and how many repetitions the main run needs.
+Summarize a benchmark run: medians and spread, setup costs, speedups, area
+agreement, resource use, memory and paging, and how many repetitions each
+tool needs.
 
     python summarize.py results/<timestamp>
 
@@ -17,7 +18,14 @@ Metrics
   repetitions.
 - Repetitions needed: N such that the standard error of the median,
   approximated as 1.2533 * sd / sqrt(N), is at most TARGET_REL_SE of the
-  median. Conservative, because the worst outlet decides.
+  median. Conservative, because the worst outlet decides. Shown twice: with
+  the sd itself, which a single outlier inflates, and with the sd estimated
+  from the interquartile range (IQR / 1.349), which it does not.
+- Paging: system_paged_out_mb and system_paged_in_mb, what the whole system
+  wrote to and read from disk for paging during a setup or delineation (see
+  winperf.Paging). A run is marked as paged if it wrote out more than
+  PAGING_FLAG_MB, or, warm, read in more. Cold runs read their purged data
+  files in through the same counter, so their reads don't count.
 """
 
 import json
@@ -28,7 +36,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-TARGET_REL_SE = 0.02
+TARGET_REL_SE = 0.05
+PAGING_FLAG_MB = 500  # same rule as run_bench.looks_paged
 TOOL_ORDER = ["delineator", "pysheds", "taudem"]
 
 
@@ -54,10 +63,28 @@ def load(results_dir: Path):
 
 def spread(values: pd.Series) -> pd.Series:
     v = values.dropna()
-    mean = v.mean()
-    return pd.Series({"n": len(v), "median": v.median(), "q25": v.quantile(0.25),
-                      "q75": v.quantile(0.75), "min": v.min(), "max": v.max(),
-                      "cv": v.std(ddof=1) / mean if len(v) > 1 and mean else np.nan})
+    mean, median = v.mean(), v.median()
+    q25, q75 = v.quantile(0.25), v.quantile(0.75)
+    return pd.Series({"n": len(v), "median": median, "q25": q25, "q75": q75, "min": v.min(), "max": v.max(),
+                      "cv": v.std(ddof=1) / mean if len(v) > 1 and mean else np.nan,
+                      "iqr_cv": (q75 - q25) / 1.349 / median if len(v) > 1 and median else np.nan})
+
+
+def _errors(df: pd.DataFrame) -> pd.Series:
+    return df["error"].fillna("") if "error" in df else pd.Series("", index=df.index)
+
+
+def _paged(df: pd.DataFrame) -> pd.Series:
+    def col(name):
+        return df[name].fillna(0) if name in df else pd.Series(0.0, index=df.index)
+    warm = df["scenario"].eq("warm") if "scenario" in df else False
+    return (col("system_paged_out_mb") > PAGING_FLAG_MB) | (warm & (col("system_paged_in_mb") > PAGING_FLAG_MB))
+
+
+def _out_of_memory(df: pd.DataFrame) -> pd.Series:
+    """Out-of-memory failures: Python's MemoryError, or an allocation failure reported by TauDEM."""
+    flag = df["out_of_memory"].fillna(False).astype(bool) if "out_of_memory" in df else False
+    return flag | _errors(df).str.contains(r"MemoryError|bad_alloc|out of memory", case=False, regex=True)
 
 
 def main(results_dir: Path) -> None:
@@ -97,10 +124,13 @@ def main(results_dir: Path) -> None:
         rows.append(row)
     timings = pd.DataFrame(rows)
     timings["tool"] = pd.Categorical(timings.tool, TOOL_ORDER)
+    cells = {int(k): v for k, v in (meta.get("raster_cells") or {}).items()}
+    if cells:
+        timings.insert(4, "raster_gcells", timings.megabasin.map(cells) / 1e9)
     timings = timings.sort_values(["scenario", "tool", "area_km2"])
     timings.to_csv(results_dir / "timings.csv", index=False)
 
-    out.append(f"# Pilot summary: {results_dir.name}\n")
+    out.append(f"# Benchmark summary: {results_dir.name}\n")
     cpu, storage = meta.get("cpu", {}), meta.get("storage", {})
     out.append(f"- Machine: {cpu.get('name')}, {cpu.get('physical_cores')} cores, "
                f"{meta.get('memory_mb', {}).get('total_mb', 0) / 1024:.0f} GB RAM; "
@@ -124,6 +154,9 @@ def main(results_dir: Path) -> None:
     if "tool_version" in end and end.tool_version.notna().any():
         out.append(f"- TauDEM: {end.tool_version.dropna().iloc[0]}")
     out.append(f"- delineator repo: {meta.get('delineator_repo', {}).get('describe')}")
+    if meta.get("repetitions"):
+        out.append(f"- Repetitions per tool: warm {meta['repetitions'].get('warm')}, "
+                   f"cold {meta['repetitions'].get('cold')}")
     out.append(f"- Elapsed: {meta.get('elapsed_s', 0) / 60:.0f} min\n")
 
     for scenario in ("warm", "cold"):
@@ -132,7 +165,8 @@ def main(results_dir: Path) -> None:
             continue
         title = ("Warm batch: seconds per outlet, setup excluded" if scenario == "warm" else
                  "Cold one-off: seconds from process launch to polygon, data purged from cache")
-        cols = ["tool", "id", "megabasin", "area_km2", "n", "median", "q25", "q75", "cv"]
+        cols = ["tool", "id", "megabasin"] + (["raster_gcells"] if cells else []) + \
+               ["area_km2", "n", "median", "q25", "q75", "cv"]
         if scenario == "cold":
             cols += ["median_excl_imports", "purge_ok"]
         out.append(f"## {title}\n\n{md_table(t[cols])}\n")
@@ -201,40 +235,86 @@ def main(results_dir: Path) -> None:
     res = ok.assign(cpu_s=ok.cpu_user_s + ok.cpu_kernel_s, read_mb=ok.read_bytes / 1e6,
                     write_mb=ok.write_bytes / 1e6)
     res["cpu_per_wall"] = res.cpu_s / res.total_s
-    res_tab = (res.groupby(["scenario", "tool", "id"])[["read_mb", "write_mb", "cpu_per_wall"]]
-               .median().reset_index())
+    res_cols = ["read_mb", "write_mb", "cpu_per_wall"] + [
+        c for c in ("system_paged_out_mb", "system_paged_in_mb") if c in res]
+    res_tab = res.groupby(["scenario", "tool", "id"])[res_cols].median().reset_index()
     res_tab.insert(3, "area_km2", res_tab.id.map(ref_area))
-    peak = end.groupby(["scenario", "tool", "megabasin"]).peak_memory_mb.max().reset_index()
     res_tab.to_csv(results_dir / "resources.csv", index=False)
-    peak.to_csv(results_dir / "peak_memory.csv", index=False)
     out.append("## Resource use per delineation (medians)\n\nread_mb: logical bytes read by the "
                "process tree, cache hits included. cpu_per_wall above 1 means several cores were "
-               "busy (TauDEM's MPI ranks also spin while waiting).\n\n"
+               "busy (TauDEM's MPI ranks also spin while waiting). system_paged_in_mb: see Memory "
+               "below.\n\n"
                f"{md_table(res_tab.sort_values(['scenario', 'tool', 'area_km2']))}\n")
-    out.append("Peak committed memory per worker (MB; warm workers include setup):\n\n"
-               f"{md_table(peak)}\n")
 
-    # 7. Repetitions needed
+    # 7. Memory: peak use, paging and out-of-memory failures per tool and megabasin
+    failed_blocks = df[df.kind == "block_failed"] if "kind" in df else df.iloc[0:0]
+    setup_fail = setups[setups.status != "ok"] if "status" in setups else setups.iloc[0:0]
+    timeouts = (failed_blocks[failed_blocks.timed_out.astype(bool)] if "timed_out" in failed_blocks
+                else failed_blocks.iloc[0:0])
+    paging_records = pd.concat([setups, outlets], ignore_index=True)
+    estimates = meta.get("memory_estimate_gb") or {}
+    rows = []
+    for (tool, mb), g in paging_records.groupby(["tool", "megabasin"]):
+        peaks = pd.concat([end[(end.tool == tool) & (end.megabasin == mb)].peak_memory_mb,
+                           setup_fail[(setup_fail.tool == tool) & (setup_fail.megabasin == mb)].get(
+                               "peak_memory_mb", pd.Series(dtype=float))])
+        paged_out = g["system_paged_out_mb"] if "system_paged_out_mb" in g else pd.Series(dtype=float)
+        fails = (g.status != "ok").sum() + ((timeouts.tool == tool) & (timeouts.megabasin == mb)).sum()
+        rows.append({
+            "tool": tool, "megabasin": mb,
+            "raster_gcells": cells.get(int(mb), np.nan) / 1e9 if cells else np.nan,
+            "estimate_gb": (estimates.get(tool) or {}).get(str(mb), np.nan),
+            "peak_gb": peaks.max() / 1024 if not peaks.dropna().empty else np.nan,
+            "free_gb_at_start": g.available_memory_mb.median() / 1024 if "available_memory_mb" in g else np.nan,
+            "max_paged_out_mb": paged_out.max() if not paged_out.dropna().empty else np.nan,
+            "paged_runs": int(_paged(g).sum()),
+            "failures_or_timeouts": int(fails),
+            "out_of_memory": bool(_out_of_memory(g).any()),
+        })
+    if rows:
+        memory = pd.DataFrame(rows)
+        memory["tool"] = pd.Categorical(memory.tool, TOOL_ORDER)
+        memory = memory.sort_values(["tool", "megabasin"])
+        memory.to_csv(results_dir / "memory.csv", index=False)
+        flagged = memory[(memory.paged_runs > 0) | memory.out_of_memory | (memory.failures_or_timeouts > 0)]
+        out.append("## Memory\n\npeak_gb: peak committed memory of a worker's whole process tree "
+                   "(warm workers include setup). estimate_gb: what the runner expected from the "
+                   "raster size. max_paged_out_mb: the most the system wrote out to make room in "
+                   "memory during one setup or delineation. paged_runs: setups and delineations "
+                   f"that wrote out more than {PAGING_FLAG_MB} MB (or, warm, read in more). "
+                   "All rows: memory.csv.\n\n"
+                   + (f"Paged, ran out of memory, failed or timed out:\n\n{md_table(flagged)}\n"
+                      if not flagged.empty else "No run paged, ran out of memory, failed or timed out.\n"))
+        if len(memory) <= 12:
+            out.append(f"{md_table(memory)}\n")
+
+    # 8. Repetitions needed
     rows = []
     for (scenario, tool), g in timings.groupby(["scenario", "tool"], observed=True):
-        cv = g.cv.dropna()
+        cv, iqr_cv = g.cv.dropna(), g.iqr_cv.dropna()
         if cv.empty:
             continue
-        need = math.ceil((1.2533 * cv.max() / TARGET_REL_SE) ** 2)
-        rows.append({"scenario": scenario, "tool": tool, "median_cv": cv.median(), "max_cv": cv.max(),
-                     "worst_outlet": g.loc[g.cv.idxmax(), "id"], "n_for_2pct_se": need})
+        rows.append({"scenario": scenario, "tool": tool, "n_used": int(g.n.median()),
+                     "median_cv": cv.median(), "max_cv": cv.max(), "worst_outlet": g.loc[g.cv.idxmax(), "id"],
+                     "n_needed_sd": math.ceil((1.2533 * cv.max() / TARGET_REL_SE) ** 2),
+                     "n_needed_iqr": math.ceil((1.2533 * iqr_cv.max() / TARGET_REL_SE) ** 2)
+                     if not iqr_cv.empty else np.nan})
     if rows:
-        out.append("## Repetitions needed for the main run\n\nN so that the standard error of each "
-                   f"outlet's median is within {TARGET_REL_SE:.0%} of it, set by the noisiest outlet.\n\n"
+        out.append("## Repetitions\n\nN so that the standard error of each outlet's median is within "
+                   f"{TARGET_REL_SE:.0%} of it, set by the noisiest outlet: n_needed_sd from the standard "
+                   "deviation (one outlier inflates it), n_needed_iqr from the interquartile range.\n\n"
                    f"{md_table(pd.DataFrame(rows))}\n")
 
-    # 8. Problems
+    # 9. Problems
     bad = outlets[outlets.status != "ok"]
-    failed_blocks = df[df.kind == "block_failed"] if "kind" in df else df.iloc[0:0]
-    if not bad.empty or not failed_blocks.empty:
+    if not bad.empty or not failed_blocks.empty or not setup_fail.empty:
         out.append("## Failures\n")
-        for r in bad.itertuples():
-            out.append(f"- {r.scenario} {r.tool} outlet {r.id}: {getattr(r, 'error', '')}")
+        for r, oom in zip(setup_fail.itertuples(), _out_of_memory(setup_fail)):
+            out.append(f"- {r.scenario} {r.tool} megabasin {r.megabasin}: setup failed"
+                       f"{' (out of memory)' if oom else ''}: {getattr(r, 'error', '')}")
+        for r, oom in zip(bad.itertuples(), _out_of_memory(bad)):
+            out.append(f"- {r.scenario} {r.tool} outlet {r.id}{' (out of memory)' if oom else ''}: "
+                       f"{getattr(r, 'error', '')}")
         for r in failed_blocks.itertuples():
             out.append(f"- block {r.block} failed: return code {r.returncode}, timed out {r.timed_out}")
         out.append("")

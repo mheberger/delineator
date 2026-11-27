@@ -47,11 +47,16 @@ def main() -> int:
         protocol.flush()
 
     acct = winperf.JobAccounting()
+    paging = winperf.Paging()
     cfg = json.loads(Path(args.config).read_text())
     outlets = json.loads(Path(args.outlets).read_text())
     tool = TOOLS[args.tool](cfg)
 
-    before = acct.snapshot()
+    def paged_since(snapshot):
+        return winperf.Paging.delta(snapshot, paging.snapshot())
+
+    available_mb = winperf.memory_status_mb()["available_mb"]
+    before, paged0 = acct.snapshot(), paging.snapshot()
     t0 = time.perf_counter()
     try:
         tool.import_libraries()
@@ -60,13 +65,16 @@ def main() -> int:
         t2 = time.perf_counter()
     except Exception as e:
         traceback.print_exc()
-        emit("@@RESULT", json.dumps({"kind": "setup", "status": "error", "error": repr(e)[:500]}))
+        emit("@@RESULT", json.dumps({
+            "kind": "setup", "status": "error", "error": repr(e)[:500],
+            "out_of_memory": isinstance(e, MemoryError), "available_memory_mb": available_mb,
+            **paged_since(paged0), "peak_memory_mb": acct.peak_memory_mb()}))
         return 1
     emit("@@RESULT", json.dumps({
         "kind": "setup", "status": "ok",
         "stdlib_import_s": t0 - T_FIRST_LINE, "import_s": t1 - t0, "setup_s": t2 - t1,
         "setup_phases": setup_phases, "covers_children": acct.covers_children,
-        "available_memory_mb": winperf.memory_status_mb()["available_mb"],
+        "available_memory_mb": available_mb, **paged_since(paged0),
         **acct.delta(before, acct.snapshot())}))
 
     plan = ([dict(outlets[0], warmup=True)] if args.warmup else []) + \
@@ -74,16 +82,17 @@ def main() -> int:
     for order, outlet in enumerate(plan):
         record = {"kind": "outlet", "id": outlet["id"], "warmup": outlet["warmup"], "order": order}
         geom, phases = None, {}
-        before = acct.snapshot()
+        before, paged0 = acct.snapshot(), paging.snapshot()
         t = time.perf_counter()
         try:
             geom, phases = tool.delineate(float(outlet["lat"]), float(outlet["lng"]))
             record["status"] = "ok"
         except Exception as e:
             traceback.print_exc()
-            record.update(status="error", error=repr(e)[:500])
+            record.update(status="error", error=repr(e)[:500], out_of_memory=isinstance(e, MemoryError))
         record["total_s"] = time.perf_counter() - t
         emit("@@DONE", order)
+        record.update(paged_since(paged0))
         record.update(acct.delta(before, acct.snapshot()))
         record["phases"] = phases
         if geom is not None:

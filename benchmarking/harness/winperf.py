@@ -9,8 +9,10 @@ Windows process accounting and file-cache control for benchmarking.
 - purge_file_cache() evicts a file's pages from the Windows file cache
   without admin rights: opening a file with FILE_FLAG_NO_BUFFERING makes the
   cache manager flush and purge that file's cached pages. It fails silently
-  if another process has the file memory-mapped, so verify_purged() checks
-  the result with a few random reads.
+  if another process has the file memory-mapped, so purge_and_verify()
+  checks the result with a few random reads.
+- Paging reads the system's counts of pages read from and written to disk
+  for paging, to tell whether a run ran short of memory.
 
 Bytes read are *logical* reads (ReadFile calls, whether or not the data came
 from the cache). Reads through memory-mapped files are not counted; SQLite
@@ -174,6 +176,60 @@ def purge_and_verify(path: str, threshold_us: float) -> dict:
     latency = random_read_latency_us(path, n=32)
     purge_file_cache(path)
     return {"file": str(path), "probe_us": latency, "ok": latency >= threshold_us}
+
+
+class _PdhRawCounter(ctypes.Structure):
+    _fields_ = [("CStatus", wintypes.DWORD), ("TimeStamp", wintypes.FILETIME),
+                ("FirstValue", ctypes.c_longlong), ("SecondValue", ctypes.c_longlong),
+                ("MultiCount", wintypes.DWORD)]
+
+
+class Paging:
+    r"""
+    The system's running totals of pages read from and written to disk for
+    paging (the \Memory\Pages Input/sec and Pages Output/sec performance
+    counters, read raw). Taken before and after a delineation, the
+    differences show whether the machine paged while it ran.
+
+    - in_mb: pages read to resolve hard page faults. Windows counts file
+      reads that miss its file cache here too, so after a cache purge it
+      includes the data files the tool reads.
+    - out_mb: pages written out to make room in memory. Clean file-cache
+      pages never need writing, so this grows only under memory pressure:
+      the clearer sign that a tool needed more memory than was free.
+
+    Both are system-wide, so background activity counts too; on an idle
+    machine they stay near zero. ``snapshot()`` returns None values if the
+    counters are unavailable.
+    """
+
+    _PATHS = {"in_mb": r"\Memory\Pages Input/sec", "out_mb": r"\Memory\Pages Output/sec"}
+
+    def __init__(self):
+        self._pdh = ctypes.WinDLL("pdh")
+        self._query = wintypes.HANDLE()
+        self._counters = {}
+        if self._pdh.PdhOpenQueryW(None, None, ctypes.byref(self._query)) != 0:
+            return
+        for key, path in self._PATHS.items():
+            counter = wintypes.HANDLE()
+            if self._pdh.PdhAddEnglishCounterW(self._query, path, None, ctypes.byref(counter)) == 0:
+                self._counters[key] = counter
+
+    def snapshot(self) -> dict:
+        values = dict.fromkeys(self._PATHS)
+        if not self._counters or self._pdh.PdhCollectQueryData(self._query) != 0:
+            return values
+        for key, counter in self._counters.items():
+            raw, ctype = _PdhRawCounter(), wintypes.DWORD()
+            if self._pdh.PdhGetRawCounterValue(counter, ctypes.byref(ctype), ctypes.byref(raw)) == 0:
+                values[key] = raw.FirstValue * 4096 / 2**20
+        return values
+
+    @staticmethod
+    def delta(before: dict, after: dict) -> dict:
+        return {f"system_paged_{k}": (None if before[k] is None or after[k] is None else after[k] - before[k])
+                for k in before}
 
 
 def prevent_idle_sleep() -> bool:

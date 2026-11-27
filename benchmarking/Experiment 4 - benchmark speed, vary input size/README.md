@@ -28,4 +28,28 @@ The resulting watersheds are shown here:
 
 ![Experiment 4 watersheds](expt4_watersheds.jpg)
 
+## Re-run with the shared harness (November 2026)
+
+The timer scripts above are superseded by the harness in `..\harness\` (see
+`..\README.md` and the pilot's README for the method). Files for the re-run:
+
+- `expt4_outlets_prepared.csv`: the 46 outlets, each moved to the centre of
+  the cell it falls in, without snapping, because the points came from the
+  accumulation raster and are already on the cell wanted. Every cell drains at
+  least 10 million cells (outlet 885: 13.9 million)
+  (`..\harness\prepare_outlets.py expt4_outlets.csv expt4_outlets_prepared.csv --config bench_config.json --snap none`).
+- `bench_config.json`: data paths, and repetitions per tool: delineator 10
+  warm rounds and 6 cold runs, pysheds 5 and 3, TauDEM 3 and 3.
+
+```powershell
+..\..\.venv\Scripts\python.exe ..\harness\run_bench.py --config bench_config.json --outlets expt4_outlets_prepared.csv
+```
+
+The summary's tables include each megabasin's raster size (`raster_gcells`),
+the x-axis of this experiment. pysheds holds the whole flow-direction raster
+in memory, about 14.5 bytes per cell. In megabasins 77, 56, 15, 28, 29, 35, 11,
+81 and 25 that is more than the 23–26 GB this laptop has free. The runner
+warns about them before it starts, and the summary's Memory table marks the
+runs that paged or ran out of memory. A rough estimate is 10–13 hours.
+
 

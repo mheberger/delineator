@@ -56,3 +56,22 @@ create the watershed polygon, but not saving it to disk.
 I compiled the results of this experiment and made plots for the manuscript
 in `Benchmarking Results.xlsx`.
 
+## Re-run with the shared harness (November 2026)
+
+The timer scripts above are superseded by the harness in `..\harness\` (see
+`..\README.md` and the pilot's README for the method). Files for the re-run:
+
+- `expt3_outlets_prepared.csv`: the 82 outlets, snapped with delineator's
+  default threshold and moved to the centre of the snapped cell
+  (`..\harness\prepare_outlets.py expt3_outlets.csv expt3_outlets_prepared.csv --config bench_config.json`).
+- `bench_config.json`: data paths, and repetitions per tool: delineator 20
+  warm rounds and 10 cold runs, pysheds and TauDEM 5 and 3. The pilot showed
+  delineator's short runs vary the most, and it costs the least to repeat.
+
+```powershell
+..\..\.venv\Scripts\python.exe ..\harness\run_bench.py --config bench_config.json --outlets expt3_outlets_prepared.csv
+```
+
+Expect about 12 hours, most of it TauDEM: about 60 minutes per pass over the
+82 outlets, whatever their size.
+
