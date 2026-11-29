@@ -30,6 +30,8 @@ Flow direction and flow accumulation rasters (flowdir*.tif, accum*.tif)
   https://global-hydrodynamics.github.io/MERIT_Hydro/
   MERIT Hydro is dual-licensed under CC BY-NC 4.0 and ODbL 1.0. These files
   use it under CC BY-NC 4.0.
+  Redistributed with the written permission of Dai Yamazaki, one of the
+  MERIT Hydro developers, given in November 2026.
   Changes: MERIT Hydro's 5° x 5° tiles were merged into one raster for each
   megabasin.
 
