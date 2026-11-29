@@ -33,7 +33,8 @@ HERE = Path(__file__).resolve().parent
 
 # Categorical slots 1-3 of the reference palette, validated all-pairs on white
 # (worst CVD Delta E 9.2). TauDEM's aqua is under 3:1 contrast on white, so
-# every tool also has its own marker shape, and the first panel labels them.
+# every tool also has its own marker shape. The legend names the tools; names
+# inside the panels were dropped because they read as a second legend.
 TOOLS = [  # key, label, colour, marker
     ("delineator", "delineator", "#2a78d6", "o"),
     ("pysheds", "pysheds", "#eb6834", "s"),
@@ -94,13 +95,7 @@ def legend(fig, tools, note):
                for _, label, c, m in tools]
     fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(0.075, 0.995), ncol=len(handles),
                frameon=False, fontsize=7.5, handletextpad=0.3, columnspacing=1.6, labelcolor=INK)
-    fig.text(0.98, 0.975, note, ha="right", va="center", fontsize=6.8, color=INK_2)
-
-
-def direct_labels(ax, points, x):
-    """Name each tool once, beside its cluster, in the first panel."""
-    for label, y in points:
-        ax.text(x, y, label, fontsize=7, color=INK, va="center", ha="left")
+    fig.text(0.98, 0.975, note, ha="right", va="center", fontsize=6.8, color=INK_2, linespacing=1.4)
 
 
 def times_figure(timings: pd.DataFrame, cells: dict, out: Path):
@@ -123,10 +118,10 @@ def times_figure(timings: pd.DataFrame, cells: dict, out: Path):
         ax.set_xlabel("Watershed area (km²)")
     column_titles(axes[0], cells)
     panel_letters(axes)
-    first = timings[(timings.scenario == "warm") & (timings.megabasin == MEGABASINS[0][0])]
-    direct_labels(axes[0, 0], [(label, first[first.tool == key]["median"].median()) for key, label, _, _ in TOOLS],
-                  x=first.area_km2.max() * 2.5)
-    legend(fig, TOOLS, "Points: median per outlet. Bars: interquartile range.")
+    # The interquartile ranges are mostly narrower than the points, so say so
+    typical = ((timings.q75 - timings.q25) / timings["median"]).median()
+    legend(fig, TOOLS, "Points: median per outlet. Bars: interquartile range, mostly hidden\n"
+                       f"by the points (typically {typical:.0%} of the median).")
     fig.subplots_adjust(left=0.075, right=0.985, top=0.86, bottom=0.085, wspace=0.08, hspace=0.12)
     save(fig, out)
 
@@ -157,11 +152,6 @@ def speedups_figure(speedups: pd.DataFrame, megabasin_of: dict, cells: dict, out
         ax.set_xlabel("Watershed area (km²)")
     column_titles(axes[0], cells)
     panel_letters(axes)
-    first = speedups[(speedups.scenario == "warm") & (speedups.metric == "total_s")
-                     & (speedups.megabasin == MEGABASINS[0][0])]
-    direct_labels(axes[0, 0],
-                  [(label, first[first.tool == key].times_slower_than_delineator.median()) for key, label, _, _ in others],
-                  x=first.area_km2.max() * 2.5)
     legend(fig, others, "Each point: one outlet, the ratio of the two tools' median times.")
     fig.subplots_adjust(left=0.085, right=0.985, top=0.85, bottom=0.09, wspace=0.08, hspace=0.12)
     save(fig, out)

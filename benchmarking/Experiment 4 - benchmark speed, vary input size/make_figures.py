@@ -92,6 +92,7 @@ def main(results: Path):
             ax.scatter(d.raster_gcells, d["median"], s=16, marker=marker, color=colour,
                        edgecolors="white", linewidths=0.6, zorder=3)
         ax.set_title(title, loc="left", fontsize=7.5, fontweight="bold", pad=6)
+        ax.set_ylabel("Delineation time (s)")
 
     ax = axes[2]
     style_axes(ax)
@@ -103,22 +104,16 @@ def main(results: Path):
     ax.yaxis.set_major_locator(MultipleLocator(10))
     ax.axhline(free_gb, color=MUTED, linewidth=0.8, zorder=1)
     ax.text(0.05, free_gb + 0.8, f"free memory at start, {free_gb:.0f} GB", fontsize=6.8, color=INK_2, va="bottom")
-    ax.set_title("Peak memory (GB)", loc="left", fontsize=7.5, fontweight="bold", pad=6)
+    ax.set_title("Memory", loc="left", fontsize=7.5, fontweight="bold", pad=6)
+    ax.set_ylabel("Peak memory (GB)")
 
     for ax in axes:
         ax.axvline(limit_gcells, color=MUTED, linewidth=0.8, zorder=1)
     axes[0].text(limit_gcells - 0.04, 150, "pysheds needs more\nthan the free memory →", fontsize=6.8,
                  color=INK_2, ha="right", va="top", linespacing=1.2)
 
-    # Name each tool once, in (a), just right of its point for the smallest raster,
-    # where the space is empty (delineator's a little lower, clear of its cluster)
-    warm = timings[timings.scenario == "warm"]
-    first = warm[warm.raster_gcells == warm.raster_gcells.min()].set_index("tool")
-    for key, label, _, _ in TOOLS:
-        y = first.loc[key, "median"] * (0.72 if key == "delineator" else 1)
-        axes[0].text(first.loc[key, "raster_gcells"] + 0.08, y, label, fontsize=7, color=INK,
-                     va="center", ha="left")
-
+    # No tool names inside the panels: beside a lone point they read as a second
+    # legend. The legend above, with its distinct marker shapes, names the tools.
     for i, ax in enumerate(axes):
         ax.text(-0.02, 1.08, f"({'abc'[i]})", transform=ax.transAxes, fontsize=7.5, fontweight="bold",
                 color=INK, ha="right", va="bottom")
@@ -127,9 +122,12 @@ def main(results: Path):
                       markeredgecolor="white", markeredgewidth=0.6, label=label) for _, label, c, m in TOOLS]
     fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(0.055, 0.995), ncol=3, frameon=False,
                fontsize=7.5, handletextpad=0.3, columnspacing=1.6, labelcolor=INK)
-    fig.text(0.985, 0.955, "One outlet per megabasin, ~10 million upstream cells each. "
-             "Points: medians; bars: interquartile range.", ha="right", va="center", fontsize=6.8, color=INK_2)
-    fig.subplots_adjust(left=0.06, right=0.985, top=0.80, bottom=0.15, wspace=0.28)
+    # The interquartile ranges are mostly narrower than the points, so say so
+    typical = ((timings.q75 - timings.q25) / timings["median"]).median()
+    fig.text(0.985, 0.955, "One outlet per megabasin, ~10 million upstream cells each. Points: medians.\n"
+             f"Bars: interquartile range, mostly hidden by the points (typically {typical:.0%} of the median).",
+             ha="right", va="center", fontsize=6.8, color=INK_2, linespacing=1.4)
+    fig.subplots_adjust(left=0.075, right=0.985, top=0.80, bottom=0.15, wspace=0.36)
 
     out = HERE / "figures" / "expt4_raster_size"
     out.parent.mkdir(exist_ok=True)
