@@ -36,3 +36,50 @@ Plugins > Python console.
 - qgis_merge_accum_rasters.py
 - qgis_merge_flowdir_rasters.py
 
+## Masking the rasters to their megabasin
+
+November 2026
+
+Because each mosaic contains every tile that touches a megabasin, about 40% of
+each file's compressed size is land from *neighbouring* megabasins. delineator
+never reads it, because `merit_detailed._split_catchment` zeroes every pixel outside
+the home unit catchment right after reading the window. `mask_rasters.py` sets
+those pixels to a constant (accum → 0, flowdir → 247), which compresses to
+almost nothing. It keeps the union of the megabasin polygon from `megabasins.db`
+(buffered by 2 pixels) and all unit catchments in `l0_basins` of `basins{NN}.db`, so
+every pixel the code can read is preserved. The two sources differ by a few
+thousand pixels per megabasin, so the catchments are needed.
+
+```powershell
+.venv\Scripts\python.exe data_mgmt\0_raster\mask_rasters.py C:\path\to\data C:\path\to\masked --verify-source
+```
+
+`--verify-source` checks the input rasters against `constants.HASHES` first.
+Afterwards, regenerate `constants.HASHES` (see `5_hashes/`).
+
+The script also rewrites the files in a new layout, chosen from benchmarks on
+megabasin 62:
+
+| Raster  | Layout         | Compression                                              |
+| ------- | -------------- | -------------------------------------------------------- |
+| flowdir | 256×256 tiles  | `ZSTD`, level 9                                          |
+| accum   | 256×256 tiles  | `LERC_ZSTD`, `MAX_Z_ERROR=0` (lossless), ZSTD level 15   |
+
+- **Read speed:** a unit catchment's read window is only about 100×100 pixels at
+  the median. With the old one-row strips, each read decompressed whole
+  42,000-pixel rows. With 256 tiles, the three window reads per outlet take about
+  7 ms instead of 81 ms, and the median `delineate()` call takes 164 ms instead of
+  278 ms. 512 tiles were slower in the tail; 128 tiles were no faster and bigger.
+- **Size:** masking alone takes the 120 rasters from 42.3 GB to about 24.7 GB.
+  That includes 1.45 GB of dead space inside the old `accum86.tif`, which any rewrite
+  removes. The new layout saves another 20–30% (measured on megabasins 27, 41 and
+  62), for roughly 17–20 GB in total. LERC_ZSTD makes accum about 20% smaller than
+  ZSTD alone and adds about 0.5 ms per outlet to the reads.
+- **Rejected:** `PREDICTOR=2` makes these files bigger. DEFLATE level 9 is far too
+  slow to write (over 16 minutes for `accum62.tif`, against 78 s at the default).
+  ZSTD level 15 for flowdir is only 1% smaller and takes 4× as long to write.
+
+Reading ZSTD and LERC_ZSTD needs a GDAL built with both, as rasterio's wheels
+are (checked with rasterio 1.5.2 / GDAL 3.12). `--strip` writes the original
+layout (DEFLATE, one row per strip) instead.
+
