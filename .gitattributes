@@ -1,0 +1,19 @@
+# Line endings: store and check out every text file with LF, on every
+# platform, whatever core.autocrlf is set to. Git detects binary files on
+# its own; the list below makes sure data and document formats are never
+# converted.
+* text=auto eol=lf
+
+*.db      binary
+*.tif     binary
+*.gpkg    binary
+*.parquet binary
+*.shp     binary
+*.shx     binary
+*.dbf     binary
+*.qgz     binary
+*.xlsx    binary
+*.pdf     binary
+*.png     binary
+*.jpg     binary
+*.fig     binary

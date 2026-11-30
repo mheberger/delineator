@@ -1,0 +1,6 @@
+# Editors that read EditorConfig (PyCharm, and VS Code with its extension)
+# save files with LF line endings, matching .gitattributes.
+root = true
+
+[*]
+end_of_line = lf
