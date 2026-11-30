@@ -83,6 +83,10 @@ listed in `constants.VALID_MEGABASINS`. Each megabasin needs four data files:
   unchanged ones included; older releases keep downloading from their own folder.
 - Since v4, `l0_basins` has a covering index on `(nextdown, comid)`, so the upstream CTE
   never reads table rows (`data_mgmt/3_rivers/create_merit_sqlite_indexes.py`).
+- Since v4, the rasters are blank outside their megabasin and stored as 256×256 tiles
+  (flowdir ZSTD, accum lossless LERC_ZSTD). The tiles make the small windowed reads in
+  `merit_detailed` about 10× faster than the old one-row strips. They're built by
+  `data_mgmt/0_raster/mask_rasters.py`; its README has the benchmarks.
 - The runtime never loads the SpatiaLite extension (removed July 2026 after benchmarks
   showed no advantage once the DBs had attribute indexes). The `.db` files are still
   SpatiaLite-format — `data_mgmt/` uses SpatiaLite to build them, and `spatial.py`

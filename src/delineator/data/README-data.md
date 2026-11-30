@@ -26,7 +26,7 @@ sources, the changes made to them, and how to cite them.
 pixels that contribute flow to that pixel. Values range from 1, for cells with no upstream
 neighbors, to over 2 million at the mouth of the Jökulsá á Fjöllum River. 
 
-- `fdir27.tif` - Flow direction grid from MERIT-Hydro. Each pixel represents the direction of flow from 
+- `flowdir27.tif` - Flow direction grid from MERIT-Hydro. Each pixel represents the direction of flow from 
 the grid cell. MERIT uses the ESRI standard for repesenting flow in 8 directions (D8). 
 
 
@@ -48,6 +48,11 @@ the grid cell. MERIT uses the ESRI standard for repesenting flow in 8 directions
 \*NOTE: MERIT-Hydro flow direction rasters are distributed as signed integer (`Int8`). If a flow direction file is opened as UNSIGNED integer, undefined=247 and inland depression=255. [Source](https://global-hydrodynamics.github.io/MERIT_Hydro/): 
 
 ![ESRI Flow direction mapping](../../../docs/esri-flow-direction.png)
+
+Pixels outside the megabasin are blank: 0 in `accum27.tif` (its nodata value) and 247
+in `flowdir27.tif`. The software never reads them. Both files are stored as 256 × 256 tiles,
+compressed losslessly with ZSTD (`flowdir27.tif`) and LERC_ZSTD (`accum27.tif`). GDAL-based
+tools such as QGIS can read them.
 
 
 ## Vector data: `.db` files

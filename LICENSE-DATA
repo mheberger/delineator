@@ -33,7 +33,9 @@ Flow direction and flow accumulation rasters (flowdir*.tif, accum*.tif)
   Redistributed with the written permission of Dai Yamazaki, one of the
   MERIT Hydro developers, given in November 2026.
   Changes: MERIT Hydro's 5° x 5° tiles were merged into one raster for each
-  megabasin.
+  megabasin, pixels outside that megabasin were blanked (flow accumulation
+  set to 0, flow direction to 247), and the files were recompressed
+  losslessly.
 
 Catchment, river and megabasin databases (basins*.db, rivers*.db,
 megabasins.db)
