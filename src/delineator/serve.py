@@ -7,8 +7,10 @@ https://mghydro.com/watersheds, but able to run locally without
 a server or even a web connection.
 
 Lets the user open http://localhost:5000 in your browser, then
-click anywhere on the map to delineate the upstream watershed.
-Very fast, easy to use, and facilitates iteration and review.
+click anywhere on the map to delineate the upstream watershed, or,
+with the task switched to "Downstream", to trace the flow path from
+that point to the sea. Very fast, easy to use, and facilitates
+iteration and review.
 """
 
 import copy
@@ -19,7 +21,7 @@ from importlib.resources import files
 
 from flask import Flask, Response, jsonify, request
 
-from delineator.core import delineate, trace_downstream, _downstream_start
+from delineator.core import delineate, trace_downstream
 from delineator.settings import DelineatorConfig
 
 app = Flask(__name__)
@@ -105,8 +107,13 @@ def index() -> Response:
     return Response(HTML, mimetype="text/html")
 
 
-@app.route("/delineate", methods=["POST"])
-def delineate_endpoint() -> Response:
+def _parse_request() -> tuple[float, float, DelineatorConfig] | tuple[Response, int]:
+    """
+    Read the clicked point and the options from a request's JSON body.
+
+    Returns ``(lat, lng, config)``, or an error response and its status code
+    (400) if the point is missing or not numeric, or an option is invalid.
+    """
     body = request.get_json(silent=True) or {}
     lat = body.get("lat")
     lng = body.get("lng")
@@ -120,19 +127,30 @@ def delineate_endpoint() -> Response:
     except (TypeError, ValueError):
         return jsonify({"error": "'lat' and 'lng' must be numeric."}), 400
 
-    logger.info(f"Delineating watershed at lat={lat:.3f}, lng={lng:.3f}")
-
-    options = body.get("options") or {}
     config = _request_config()
     try:
-        _apply_web_options(config, options)
+        _apply_web_options(config, body.get("options") or {})
     except (ValueError, TypeError) as exc:
         return jsonify({"error": f"Invalid option: {exc}"}), 400
 
-    # Not a DelineatorConfig field: it asks for a second call, to trace_downstream()
-    downstream = options.get("downstream", False)
-    if not isinstance(downstream, bool):
-        return jsonify({"error": "Invalid option: downstream must be true or false."}), 400
+    return lat, lng, config
+
+
+def _gdf_to_geojson(gdf):
+    if gdf is None:
+        return None
+    return json.loads(gdf.to_json())
+
+
+@app.route("/delineate", methods=["POST"])
+def delineate_endpoint() -> Response:
+    """Delineate the watershed upstream of the clicked point."""
+    parsed = _parse_request()
+    if isinstance(parsed[0], Response):
+        return parsed
+    lat, lng, config = parsed
+
+    logger.info(f"Delineating watershed at lat={lat:.3f}, lng={lng:.3f}")
 
     try:
         watershed_gdf, rivers_gdf, outlets_gdf = delineate(lat, lng, config=config)
@@ -148,26 +166,43 @@ def delineate_endpoint() -> Response:
             )
         }), 422
 
-    # The downstream path starts at the watershed's outlet, so the two join up
-    # on the map. A failed trace leaves "downstream" null, and the page says so.
-    downstream_gdf = None
-    if downstream:
-        try:
-            downstream_gdf = trace_downstream(*_downstream_start(watershed_gdf, lat, lng), config=config)
-        except Exception:
-            logger.error(traceback.format_exc())
-
-    def gdf_to_geojson(gdf):
-        if gdf is None:
-            return None
-        return json.loads(gdf.to_json())
-
     return jsonify({
-        "watershed":  gdf_to_geojson(watershed_gdf),
-        "rivers":     gdf_to_geojson(rivers_gdf),
-        "outlets":    gdf_to_geojson(outlets_gdf),
-        "downstream": gdf_to_geojson(downstream_gdf),
+        "watershed": _gdf_to_geojson(watershed_gdf),
+        "rivers":    _gdf_to_geojson(rivers_gdf),
+        "outlets":   _gdf_to_geojson(outlets_gdf),
     })
+
+
+@app.route("/flowpath", methods=["POST"])
+def flowpath_endpoint() -> Response:
+    """
+    Trace the flow path downstream from the clicked point, the alternative
+    to delineating its watershed. In high-res mode the path starts at the
+    point itself and crosses the flow direction raster to the river network.
+    """
+    parsed = _parse_request()
+    if isinstance(parsed[0], Response):
+        return parsed
+    lat, lng, config = parsed
+
+    logger.info(f"Tracing flow path at lat={lat:.3f}, lng={lng:.3f}")
+
+    try:
+        flowpath_gdf = trace_downstream(lat, lng, config=config)
+    except Exception as exc:
+        logger.error(traceback.format_exc())
+        return jsonify({"error": f"Flow path tracing failed: {exc}"}), 500
+
+    if flowpath_gdf is None:
+        return jsonify({
+            "error": (
+                "Could not trace a flow path from that location. Make sure the point is "
+                "over land, not in the ocean or in an inland sink such as a salt flat, "
+                "or a lake or swamp with no outlet."
+            )
+        }), 422
+
+    return jsonify({"flowpath": _gdf_to_geojson(flowpath_gdf)})
 
 
 # ---------------------------------------------------------------------------

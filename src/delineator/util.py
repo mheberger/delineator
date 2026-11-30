@@ -182,19 +182,20 @@ def _get_polygon_area(poly: Polygon | MultiPolygon) -> float:
     return projected_poly.area / 1e6
 
 
-def write_outputs(watershed_gdf: gpd.GeoDataFrame | None,
+def write_outputs(watershed_gdf: gpd.GeoDataFrame | None = None,
                   rivers_gdf: gpd.GeoDataFrame | None = None,
                   outlets_gdf: gpd.GeoDataFrame | None = None,
                   config: DelineatorConfig | None = None,
                   id: str | int | None = None,
-                  downstream_gdf: gpd.GeoDataFrame | None = None) -> None:
+                  flowpath_gdf: gpd.GeoDataFrame | None = None) -> None:
     """
-    Write the watershed, rivers, outlets and downstream flow path to disk.
+    Write the watershed, rivers and outlets, or a flow path, to disk.
 
     Files go in ``config.output_dir`` in the format ``config.output_format``.
-    GeoPackage (``gpkg``) writes a single file, ``watershed.gpkg``, with up to
-    four layers. Other formats write one file per layer: ``watershed``,
-    ``rivers``, ``outlets`` and ``downstream``. Supported formats include:
+    GeoPackage (``gpkg``) writes a single file with one layer for each input:
+    ``watershed.gpkg``, or ``flowpath.gpkg`` when there is a flow path and no
+    watershed. Other formats write one file per layer: ``watershed``,
+    ``rivers``, ``outlets`` and ``flowpath``. Supported formats include:
 
     - shapefile: ``shp``
     - GeoPackage: ``gpkg``
@@ -205,7 +206,7 @@ def write_outputs(watershed_gdf: gpd.GeoDataFrame | None,
 
     Parameters
     ----------
-    watershed_gdf : GeoDataFrame or None
+    watershed_gdf : GeoDataFrame, optional
         The watershed, as returned by ``delineate``. Skipped if None.
     rivers_gdf : GeoDataFrame, optional
         The rivers. Skipped if None.
@@ -217,15 +218,14 @@ def write_outputs(watershed_gdf: gpd.GeoDataFrame | None,
     id : str or int, optional
         Appended to each file name, as in ``watershed_{id}.gpkg``, so that
         outputs for several outlets do not overwrite each other.
-    downstream_gdf : GeoDataFrame, optional
+    flowpath_gdf : GeoDataFrame, optional
         The downstream flow path, as returned by ``trace_downstream``.
         Skipped if None.
 
     Notes
     -----
-    When ``config.round_coordinates`` is True, watershed, river and
-    downstream path coordinates are rounded to 6 decimal places before
-    writing. The rounding is applied to copies, so the GeoDataFrames passed
+    When ``config.round_coordinates`` is True, watershed, river and flow
+    path coordinates are rounded to 6 decimal places before writing. The rounding is applied to copies, so the GeoDataFrames passed
     in are not modified. If all the inputs are None, nothing is written and a
     warning is logged.
     """
@@ -251,17 +251,17 @@ def write_outputs(watershed_gdf: gpd.GeoDataFrame | None,
         "outlets": outlets_gdf,
         "watershed": watershed_gdf,
         "rivers": rivers_gdf,
-        "downstream": downstream_gdf,
+        "flowpath": flowpath_gdf,
     }
 
     if all(gdf is None for gdf in layers.values()):
-        logger.warning("Nothing to write: the watershed, rivers, outlets and downstream path are all None.")
+        logger.warning("Nothing to write: the watershed, rivers, outlets and flow path are all None.")
         return
 
     # Round coordinates, if requested, on copies so the caller's data is untouched
     if config.round_coordinates:
         grid_size = 10 ** -ROUNDING_DECIMALS
-        for layer_name in ("watershed", "rivers", "downstream"):
+        for layer_name in ("watershed", "rivers", "flowpath"):
             gdf = layers[layer_name]
             if gdf is not None:
                 gdf = gdf.copy()
@@ -282,7 +282,9 @@ def write_outputs(watershed_gdf: gpd.GeoDataFrame | None,
         return
 
     if output_format == "gpkg":
-        output_path = output_dir / f"watershed{suffix}.gpkg"
+        # Name the file after what it holds: a flow path on its own, or a watershed
+        stem = "flowpath" if watershed_gdf is None and flowpath_gdf is not None else "watershed"
+        output_path = output_dir / f"{stem}{suffix}.gpkg"
 
         for layer_name, gdf in layers.items():
             if gdf is not None:

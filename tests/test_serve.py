@@ -1,20 +1,27 @@
 """
-Tests for the web app's /delineate endpoint (serve.py), with Flask's test
-client and the bundled Iceland data. No server is started.
+Tests for the web app's endpoints (serve.py), with Flask's test client and
+the bundled Iceland data. No server is started.
+
+The app does one of two tasks per click, as on Global Watersheds:
+/delineate for the watershed upstream of the point, and /flowpath for the
+flow path downstream from it.
 """
 
 import importlib
 
 import pytest
-from shapely.geometry import Point, shape
+from shapely.geometry import shape
 
 # The module, not the serve() function that delineator/__init__.py exports
 # under the same name
 serve_module = importlib.import_module("delineator.serve")
 app = serve_module.app
 
-# Nordhura River at Stekkur
+# Nordhura River at Stekkur. The point is 0.3 km off the river.
 STEKKUR = {"lat": 64.71072, "lng": -21.60337}
+
+# Offshore, more than search_dist (5 km) from land
+OFFSHORE = {"lat": 64.5, "lng": -24.5}
 
 
 @pytest.fixture
@@ -23,9 +30,9 @@ def client():
     return app.test_client()
 
 
-def test_delineate_endpoint_leaves_out_the_downstream_path_by_default(client, monkeypatch):
-    """Without the downstream option, the response's "downstream" is null and no trace runs."""
-    # Record calls rather than raise: the endpoint catches errors from the trace
+def test_delineate_endpoint_returns_only_the_watershed_layers(client, monkeypatch):
+    """/delineate returns the watershed, rivers and outlets, and never traces a flow path."""
+    # Record calls rather than raise, in case the endpoint catches the error
     calls = []
     monkeypatch.setattr(serve_module, "trace_downstream", lambda *args, **kwargs: calls.append(args))
 
@@ -33,47 +40,62 @@ def test_delineate_endpoint_leaves_out_the_downstream_path_by_default(client, mo
 
     assert resp.status_code == 200
     data = resp.get_json()
+    assert sorted(data) == ["outlets", "rivers", "watershed"]
     assert data["watershed"] is not None
-    assert data["downstream"] is None
     assert calls == []
 
 
-def test_delineate_endpoint_traces_the_downstream_path_from_the_snapped_outlet(client):
+def test_flowpath_endpoint_traces_from_the_clicked_point(client):
     """
-    With downstream on, the response holds the path, and it starts at the watershed's snapped outlet.
+    /flowpath returns the flow path, starting at the point the user clicked.
 
-    The snapped outlet is on the river, so the path is all river reaches,
-    with no raster segment, and the watershed and the path meet on the map.
+    The point is off the river, so the path first crosses the flow direction
+    raster, then follows the river reaches to the sea.
     """
-    resp = client.post("/delineate", json={**STEKKUR, "options": {"downstream": True}})
+    resp = client.post("/flowpath", json=STEKKUR)
 
     assert resp.status_code == 200
     data = resp.get_json()
-    features = data["downstream"]["features"]
-    props = data["watershed"]["features"][0]["properties"]
-    outlet = Point(props["outlet_lng"], props["outlet_lat"])
-
-    assert [f["properties"]["type"] for f in features] == ["reach"] * len(features)
-    first_vertex = Point(shape(features[0]["geometry"]).coords[0])
-    assert first_vertex.distance(outlet) < 1 / 1200  # within one 3-arcsecond cell
+    assert sorted(data) == ["flowpath"]
+    features = data["flowpath"]["features"]
+    types = [f["properties"]["type"] for f in features]
+    assert types[0] == "raster"
+    assert set(types[1:]) == {"reach"}
+    assert shape(features[0]["geometry"]).coords[0] == (STEKKUR["lng"], STEKKUR["lat"])
     assert features[-1]["properties"]["dist_km"] > 20
+    # The raster segment has no stream order; JSON has no NaN, so it must be null
+    assert features[0]["properties"]["sorder"] is None
 
 
-def test_delineate_endpoint_rejects_a_non_boolean_downstream_option(client):
-    """A downstream option that isn't true or false is a 400 error, as other invalid options are."""
-    resp = client.post("/delineate", json={**STEKKUR, "options": {"downstream": "yes"}})
+def test_flowpath_endpoint_applies_the_options(client):
+    """/flowpath honors the browser's options: in low-res mode, there is no raster segment."""
+    resp = client.post("/flowpath", json={**STEKKUR, "options": {"high_res": False}})
+
+    assert resp.status_code == 200
+    types = [f["properties"]["type"] for f in resp.get_json()["flowpath"]["features"]]
+    assert set(types) == {"reach"}
+
+
+def test_flowpath_endpoint_offshore_is_a_422_error(client):
+    """With no land near the point, /flowpath returns a 422 error with a message for the user."""
+    resp = client.post("/flowpath", json=OFFSHORE)
+
+    assert resp.status_code == 422
+    assert "Could not trace a flow path" in resp.get_json()["error"]
+
+
+@pytest.mark.parametrize("endpoint", ["/delineate", "/flowpath"])
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [
+        ({"lat": 64.7}, "must include 'lat' and 'lng'"),
+        ({"lat": "north", "lng": -21.6}, "must be numeric"),
+        ({**STEKKUR, "options": {"search_dist": -1}}, "Invalid option"),
+    ],
+)
+def test_endpoints_reject_bad_requests(client, endpoint, body, message):
+    """Both endpoints answer a missing or non-numeric point, or an invalid option, with a 400 error."""
+    resp = client.post(endpoint, json=body)
 
     assert resp.status_code == 400
-    assert "downstream" in resp.get_json()["error"]
-
-
-def test_delineate_endpoint_returns_the_watershed_when_the_trace_fails(client, monkeypatch):
-    """If the downstream trace fails, the watershed still comes back, with "downstream" null."""
-    monkeypatch.setattr(serve_module, "trace_downstream", lambda *args, **kwargs: None)
-
-    resp = client.post("/delineate", json={**STEKKUR, "options": {"downstream": True}})
-
-    assert resp.status_code == 200
-    data = resp.get_json()
-    assert data["watershed"] is not None
-    assert data["downstream"] is None
+    assert message in resp.get_json()["error"]

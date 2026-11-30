@@ -233,19 +233,22 @@ def test_trace_downstream_simplify_keeps_the_lengths_and_the_joins():
 
 
 @pytest.mark.parametrize("output_format", ["gpkg", "geojson", "shp"])
-def test_write_outputs_writes_the_downstream_layer(tmp_path, output_format):
+def test_write_outputs_writes_the_flowpath_layer(tmp_path, output_format):
     """
-    write_outputs() writes the downstream path as its own layer, and the empty stream order of the raster segment survives.
+    write_outputs() writes a flow path to flowpath_<id>, and the empty stream order of the raster segment survives.
+
+    With no watershed, the GeoPackage is named after the flow path too.
     """
     path = trace_downstream(*STEKKUR)
     config = DelineatorConfig(output_dir=tmp_path, output_format=output_format)
 
-    write_outputs(None, config=config, id="x", downstream_gdf=path)
+    write_outputs(config=config, id="x", flowpath_gdf=path)
 
     if output_format == "gpkg":
-        result = gpd.read_file(tmp_path / "watershed_x.gpkg", layer="downstream")
+        assert [p.name for p in tmp_path.iterdir()] == ["flowpath_x.gpkg"]
+        result = gpd.read_file(tmp_path / "flowpath_x.gpkg", layer="flowpath")
     else:
-        result = gpd.read_file(tmp_path / f"downstream_x.{output_format}")
+        result = gpd.read_file(tmp_path / f"flowpath_x.{output_format}")
     assert result["comid"].tolist() == path["comid"].tolist()
     assert pd.isna(result["sorder"].iloc[0])
     assert result["sorder"].iloc[1:].tolist() == path["sorder"].iloc[1:].tolist()

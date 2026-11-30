@@ -458,53 +458,65 @@ def test_main_writes_rivers_and_outlets_by_default(tmp_path):
     assert set(gpd.read_file(output_dir / "outlets_x.geojson")["type"]) == {"requested", "snapped"}
 
 
-def test_main_does_not_trace_downstream_by_default(fake_delineation, monkeypatch, tmp_path):
-    """Without --downstream, the command never calls trace_downstream()."""
-    def fail(*args, **kwargs):
-        raise AssertionError("trace_downstream was called")
-
-    monkeypatch.setattr(delineator.cli, "trace_downstream", fail)
+def test_main_does_not_trace_a_flow_path_by_default(fake_delineation, monkeypatch, tmp_path):
+    """Without --flowpath, the command delineates the watershed and never calls trace_downstream()."""
+    calls = []
+    monkeypatch.setattr(delineator.cli, "trace_downstream", lambda *args, **kwargs: calls.append(args))
 
     result = CliRunner().invoke(main, ["--point", *ICELAND_POINT, "--output-dir", str(tmp_path)])
 
     assert result.exit_code == 0
+    assert len(fake_delineation) == 1
+    assert calls == []
 
 
-def test_main_downstream_writes_the_downstream_path(tmp_path):
+def test_main_flowpath_writes_only_the_flow_path_from_the_point(tmp_path):
     """
-    --downstream adds a downstream file, holding the flow path from the snapped outlet to the sea.
+    --flowpath traces the flow path from the point instead of delineating the watershed.
 
-    The snapped outlet is on the river, so the path is all river reaches,
-    starting at the outlet.
+    Only the flow path is written. It starts at the point itself, which is
+    off the river, so its first segment crosses the flow direction raster.
     """
     output_dir = tmp_path / "output"
 
     result = CliRunner().invoke(main, [
-        "--point", *ICELAND_POINT, "--id", "x", "--downstream",
-        "--rivers", "false", "--outlets", "false",
+        "--point", *ICELAND_POINT, "--id", "x", "--flowpath",
         "--output-dir", str(output_dir), "--output-format", "geojson",
     ])
 
     assert result.exit_code == 0
-    assert sorted(p.name for p in output_dir.iterdir()) == ["downstream_x.geojson", "watershed_x.geojson"]
-    watershed = gpd.read_file(output_dir / "watershed_x.geojson")
-    path = gpd.read_file(output_dir / "downstream_x.geojson")
-    outlet = Point(watershed["outlet_lng"].iloc[0], watershed["outlet_lat"].iloc[0])
-    assert set(path["type"]) == {"reach"}
-    assert Point(path.geometry.iloc[0].coords[0]).distance(outlet) < 1 / 1200  # within one cell
+    assert [p.name for p in output_dir.iterdir()] == ["flowpath_x.geojson"]
+    path = gpd.read_file(output_dir / "flowpath_x.geojson")
+    assert path["type"].iloc[0] == "raster"
+    start = Point(float(ICELAND_POINT[1]), float(ICELAND_POINT[0]))
+    assert Point(path.geometry.iloc[0].coords[0]).distance(start) < 1e-6
     assert path["dist_km"].iloc[-1] > 20
 
 
-def test_main_writes_the_watershed_when_the_downstream_trace_fails(fake_delineation, monkeypatch, tmp_path):
-    """If trace_downstream() returns None, the watershed is still written and the command succeeds."""
+def test_main_flowpath_never_delineates_a_watershed(fake_delineation, monkeypatch, tmp_path):
+    """With --flowpath, delineate() is not called, and only flowpath_gdf goes to write_outputs()."""
+    path = gpd.GeoDataFrame(geometry=[Point(0, 0).buffer(1).exterior], crs="EPSG:4326")
     written = {}
-    monkeypatch.setattr(delineator.cli, "trace_downstream", lambda *args: None)
+    monkeypatch.setattr(delineator.cli, "trace_downstream", lambda *args: path)
     monkeypatch.setattr(delineator.cli, "write_outputs", lambda *args, **kwargs: written.update(kwargs))
 
-    result = CliRunner().invoke(main, ["--point", *ICELAND_POINT, "--output-dir", str(tmp_path), "--downstream"])
+    result = CliRunner().invoke(main, ["--point", *ICELAND_POINT, "--output-dir", str(tmp_path), "--flowpath"])
 
     assert result.exit_code == 0
-    assert written["downstream_gdf"] is None
+    assert fake_delineation == []
+    assert written["flowpath_gdf"] is path
+    assert "watershed_gdf" not in written
+
+
+def test_main_flowpath_exits_with_error_when_no_path_is_found(tmp_path):
+    """--flowpath from a point far offshore writes nothing and exits with status 1."""
+    result = CliRunner().invoke(main, [
+        "--point", "64.5", "-24.5", "--flowpath", "--output-dir", str(tmp_path),
+    ])
+
+    assert result.exit_code == 1
+    assert "No outputs written" in result.output
+    assert list(tmp_path.iterdir()) == []
 
 
 # ── delineator_serve ─────────────────────────────

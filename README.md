@@ -233,8 +233,8 @@ delineate --point 63.938 -21.004
 # Exclude rivers and outlet points from the output
 delineate --point 63.938 -21.004 --rivers false --outlets false
 
-# Also trace the flow path from the outlet down to the sea
-delineate --point 63.938 -21.004 --downstream
+# Trace the flow path from the point down to the sea, instead of the watershed
+delineate --point 63.938 -21.004 --flowpath
 
 # Output different file formats
 delineate --point 63.938 -21.004 --output-format geojson
@@ -267,8 +267,8 @@ Command line options for `delineate`:
 | `--fill [true\|false]`             | `true`           | Fill interior gaps or "donut holes" in the watershed.                                                        |
 | `--rivers [true\|false]`           | `true`           | Include the upstream river network in the output.                                                            |
 | `--outlets [true\|false]`          | `true`           | Include the requested and snapped outlet points in the output.                                               |
-| `--downstream [true\|false]`       | `false`          | Also trace the flow path from the outlet down to the sea or an inland sink. See [Downstream flow paths](#downstream-flow-paths). |
-| `--simplify`                       | off              | Simplify the geometry of the watershed, rivers and downstream path.                                         |
+| `--flowpath`                       | off              | Trace the flow path from each point down to the sea or an inland sink, instead of delineating its watershed. See [Downstream flow paths](#downstream-flow-paths). |
+| `--simplify`                       | off              | Simplify the geometry of the watershed and rivers, or the flow path.                                         |
 | `--verbose`                        | off              | Show more information on the script's progress.                                                              |
 
 Other options in the [Configuration reference](#configuration-reference) below are
@@ -287,11 +287,11 @@ id,lat,lon,name
 ### Output files
 
 When `--output-format gpkg` (the default), all layers are written to a single file 
-(`watershed_<id>.gpkg`) with three layers: `watershed`, `rivers`, and `outlets`,
-plus a fourth, `downstream`, with `--downstream`.
+(`watershed_<id>.gpkg`) with three layers: `watershed`, `rivers`, and `outlets`.
+With `--flowpath`, the file is `flowpath_<id>.gpkg`, with one layer, `flowpath`.
 
 For other formats like `shp`, each layer is written to a separate file, for example 
-`rivers.shp`, `outlets.shp`, `watershed.shp` and `downstream.shp`.
+`rivers.shp`, `outlets.shp`, and `watershed.shp`, or `flowpath.shp`.
 
 ### Environment variables
 
@@ -525,7 +525,7 @@ from delineator import trace_downstream, write_outputs
 path_gdf = trace_downstream(64.71072, -21.60337)
 
 print(path_gdf["dist_km"].iloc[-1])  # km from the point to the sea
-write_outputs(None, downstream_gdf=path_gdf, id="nordhura")
+write_outputs(flowpath_gdf=path_gdf, id="nordhura")  # flowpath_nordhura.gpkg
 ```
 
 In high-res mode (the default), the path starts at the point itself. It
@@ -556,13 +556,13 @@ does on many coastal slopes, the raster segment is the only row. Like
 `delineate()`, `trace_downstream()` logs a warning and returns `None` when it
 can't trace a path.
 
-From the command line, `--downstream` adds the path to the outputs of
-`delineate`. In the [web app](#interactive-local-web-app), turn on **Trace
-downstream path** under **Options**. Both start the path at the watershed's
-snapped outlet, so it carries on from where the watershed ends. (In low-res
-mode, which does no snapping, they start at the requested point.) If the
-point's own cell is on a river reach, as a snapped outlet's is, the path
-starts at that cell's center, on the reach.
+As on Global Watersheds, a flow path is an alternative to a watershed, not
+an addition. In the [web app](#interactive-local-web-app), switch the task at
+the top of the page to **🌊 Downstream - Trace flow path** (or press D) and
+click the map. From the command line, `delineate --flowpath` traces the flow
+path from each point instead of delineating its watershed. Either way, the
+path starts at the point itself; if the point's own cell is on a river reach,
+it starts at that cell's center, on the reach.
 
 
 ## Data files
@@ -668,10 +668,12 @@ Open your web browser and visit [http://localhost:5000](http://localhost:5000).
 The web app enables the [`cache`](#caching) option by default, so repeated 
 clicks along the same river are much faster than the first.
 
-To see where the water goes after it leaves the watershed, turn on **Trace
-downstream path** under **Options**. The map then also draws the
-[flow path](#downstream-flow-paths) from the outlet to the sea or an inland
-sink, and the info panel gives its length.
+As on Global Watersheds, each click does one of two tasks, chosen at the top
+of the page: **🛁 Upstream - Delineate watershed** or **🌊 Downstream - Trace
+flow path**. The keys U or W, and D or F, switch between them. A
+[flow path](#downstream-flow-paths) starts at the point you click and follows
+the water to the sea or an inland sink; the info panel gives its length and
+the number of river reaches.
 
 If you want to save the geodata, click the little buttons at the bottom right 
 to save the geodata to a file as GeoJSON. 

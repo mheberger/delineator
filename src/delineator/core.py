@@ -450,9 +450,6 @@ def trace_downstream(lat: float, lng: float, config: DelineatorConfig | None = N
     starts at the upstream end of the river reach in the point's unit
     catchment.
 
-    To continue a watershed from ``delineate`` downstream, start at its
-    snapped outlet: see ``_downstream_start``.
-
     Parameters
     ----------
     lat, lng : float
@@ -634,21 +631,6 @@ def trace_downstream(lat: float, lng: float, config: DelineatorConfig | None = N
         path_gdf['geometry'] = shapely.set_precision(path_gdf['geometry'], grid_size=10 ** -ROUNDING_DECIMALS)
 
     return path_gdf
-
-
-def _downstream_start(watershed_gdf: gpd.GeoDataFrame, lat: float, lng: float) -> tuple[float, float]:
-    """
-    Return the (lat, lng) to trace downstream from, for a watershed from ``delineate``.
-
-    In high-res mode that is the snapped outlet, so the path picks up where
-    the watershed ends instead of crossing the hillside from the requested
-    point. Otherwise (low-res mode has no snapped outlet), it is the requested
-    point. ``outlet_lat``/``outlet_lng`` are rounded to 4 decimals, which keeps
-    them inside the snapped 3-arcsecond cell.
-    """
-    if "outlet_lat" in watershed_gdf.columns and "outlet_lng" in watershed_gdf.columns:
-        return float(watershed_gdf["outlet_lat"].iloc[0]), float(watershed_gdf["outlet_lng"].iloc[0])
-    return lat, lng
 
 
 def downloader(basin: int, data_dir: str | None = None) -> dict | None:

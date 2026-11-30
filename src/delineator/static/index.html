@@ -51,6 +51,11 @@
       font-size: 0.78rem;
       color: var(--muted);
     }
+    header h1 { white-space: nowrap; }
+    /* On narrow screens the task selector says what a click does */
+    @media (max-width: 1000px) {
+      header .subtitle { display: none; }
+    }
 
     /* ── Status bar ── */
     #status-bar {
@@ -157,13 +162,16 @@
       backdrop-filter: blur(4px);
       box-shadow: 0 2px 10px rgba(0,0,0,0.1);
     }
+    #legend {
+      display: flex; flex-direction: column; gap: 5px;
+    }
     #legend .legend-row {
-      display: flex; align-items: center; gap: 8px; margin-bottom: 5px;
+      display: flex; align-items: center; gap: 8px;
       cursor: pointer;
       user-select: none;
       transition: opacity 0.12s;
     }
-    #legend .legend-row:last-child { margin-bottom: 0; }
+    #legend .legend-row.task-hidden { display: none; }
     #legend .legend-row:hover { color: var(--accent); }
     #legend .legend-row.off { opacity: 0.35; }
     .swatch {
@@ -176,10 +184,6 @@
     .swatch.river {
       background: #0e6fad;
       height: 3px; border-radius: 2px;
-    }
-    .swatch.downstream {
-      background: #7b2cbf;
-      height: 4px; border-radius: 2px;
     }
     .swatch.outlet-requested {
       width: 12px; height: 12px; border-radius: 50%;
@@ -210,6 +214,27 @@
       transition: background 0.12s, border-color 0.12s;
     }
     #options-btn:hover { background: #eaf2fb; border-color: var(--accent); }
+
+    /* ── Task selector: watershed (upstream) or flow path (downstream) ── */
+    #task {
+      flex-shrink: 0;
+      padding: 5px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    #task:hover, #task:focus { border-color: var(--accent); outline: none; }
+
+    /* Options that don't apply to flow paths are dimmed in that task */
+    #options-panel .fp-hint { display: none; }
+    #options-panel.flowpath .fp-hint { display: block; }
+    #options-panel.flowpath .ws-only { opacity: 0.4; }
+
+    #info-panel .info-block.task-hidden { display: none; }
 
     #options-panel {
       position: absolute;
@@ -352,7 +377,11 @@
   <div>
     <h1>🌍 Global Watershed Delineator</h1>
   </div>
-  <div class="subtitle">Click anywhere on the map to delineate the upstream watershed</div>
+  <select id="task" title="Delineate the watershed upstream of a point, or trace the flow path downstream from it. Keyboard: U or W for upstream, D or F for downstream.">
+    <option value="watershed" selected>🛁 Upstream - Delineate watershed</option>
+    <option value="flowpath">🌊 Downstream - Trace flow path</option>
+  </select>
+  <div class="subtitle" id="subtitle">Click anywhere on the map to delineate the upstream watershed</div>
   <button id="options-btn" title="Delineation options">⚙️ Options</button>
 </header>
 
@@ -360,25 +389,25 @@
 <div id="options-panel">
   <h3>Delineation Options</h3>
   <div class="hint">Settings apply to your next click on the map.</div>
+  <div class="hint fp-hint">Greyed-out options apply to watersheds only.</div>
 
   <div class="opt-group">
-    <label class="opt-check"><input type="checkbox" id="opt-high_res" checked> High-resolution outlet split<span class="opt-info" data-tip="Split the outlet's unit catchment using pixel-scale raster data for an accurate boundary. If off, the watershed comes out slightly too large and includes some area just downstream of the outlet; often fine for very large watersheds.">i</span></label>
-    <label class="opt-check"><input type="checkbox" id="opt-outlets" checked> Return outlet points<span class="opt-info" data-tip="Show the outlet on the map: the point you clicked (requested) and, when snapping is on, the point it was moved to on the river (snapped).">i</span></label>
-    <label class="opt-check"><input type="checkbox" id="opt-rivers" checked> Return rivers<span class="opt-info" data-tip="Return the river flowlines within the watershed as a separate layer.">i</span></label>
-    <div class="opt-num">
+    <label class="opt-check"><input type="checkbox" id="opt-high_res" checked> High-resolution mode<span class="opt-info" data-tip="Use pixel-scale raster data near the point you click. For a watershed, split the outlet's unit catchment for an accurate boundary; if off, the watershed comes out slightly too large and includes some area just downstream of the outlet, often fine for very large watersheds. For a flow path, trace from the exact point you clicked across the flow direction raster to the river; if off, the path starts at the top of the river reach in the unit catchment you clicked.">i</span></label>
+    <label class="opt-check ws-only"><input type="checkbox" id="opt-outlets" checked> Return outlet points<span class="opt-info" data-tip="Show the outlet on the map: the point you clicked (requested) and, when snapping is on, the point it was moved to on the river (snapped).">i</span></label>
+    <label class="opt-check ws-only"><input type="checkbox" id="opt-rivers" checked> Return rivers<span class="opt-info" data-tip="Return the river flowlines within the watershed as a separate layer.">i</span></label>
+    <div class="opt-num ws-only">
       <label for="opt-num_stream_orders">Stream orders <span class="opt-info" data-tip="How many stream orders of rivers to include. Higher values add more small tributaries; 9 or more returns every reach. Only used when 'Return rivers' is on.">i</span></label>
       <input type="number" id="opt-num_stream_orders" min="1" step="1" value="4">
     </div>
-    <label class="opt-check"><input type="checkbox" id="opt-downstream"> Trace downstream path<span class="opt-info" data-tip="Also draw the flow path from the outlet down to the sea, or to an inland sink such as Lake Eyre. The map zooms out to show the whole path, which for a big river can cross a continent.">i</span></label>
   </div>
 
   <div class="opt-group">
-    <label class="opt-check"><input type="checkbox" id="opt-fill" checked> Fill holes<span class="opt-info" data-tip="Fill small interior 'donut holes' caused by minor errors in the source data, giving a cleaner boundary and smaller files.">i</span></label>
-    <div class="opt-num">
+    <label class="opt-check ws-only"><input type="checkbox" id="opt-fill" checked> Fill holes<span class="opt-info" data-tip="Fill small interior 'donut holes' caused by minor errors in the source data, giving a cleaner boundary and smaller files.">i</span></label>
+    <div class="opt-num ws-only">
       <label for="opt-fill_area_max">Max hole area (km²) <span class="opt-info" data-tip="Only fill holes smaller than this, in km². Set to 0 to fill every hole. Only used when 'Fill holes' is on.">i</span></label>
       <input type="number" id="opt-fill_area_max" min="0" step="0.5" value="1.0">
     </div>
-    <label class="opt-check"><input type="checkbox" id="opt-clean" checked> Clean boundary<span class="opt-info" data-tip="Repair tiny seams and slivers in the boundary polygon with a small buffer in-and-out.">i</span></label>
+    <label class="opt-check ws-only"><input type="checkbox" id="opt-clean" checked> Clean boundary<span class="opt-info" data-tip="Repair tiny seams and slivers in the boundary polygon with a small buffer in-and-out.">i</span></label>
     <label class="opt-check"><input type="checkbox" id="opt-simplify"> Simplify output<span class="opt-info" data-tip="Simplify the watershed boundary and river lines using the Douglas–Peucker algorithm to reduce file size and smooth the jagged 'staircase' look of raw pixel edges.">i</span></label>
     <div class="opt-num">
       <label for="opt-simplify_tolerance">Simplify tol. (km) <span class="opt-info" data-tip="Maximum distance (km) a boundary vertex may move when simplifying. Larger values give a simpler, coarser boundary. Only used when 'Simplify boundary' is on.">i</span></label>
@@ -388,12 +417,12 @@
   </div>
 
   <div class="opt-group">
-    <label class="opt-check"><input type="checkbox" id="opt-snapping" checked> Snap outlet to river<span class="opt-info" data-tip="Move the outlet to the nearest river cell before delineating. Turn off to disable pour point snapping and use your exact click. Useful only if you have already placed the point precisely on the channel. Turning this off usually gives bad results--watersheds much smaller than the one you're looking for.">i</span></label>
+    <label class="opt-check ws-only"><input type="checkbox" id="opt-snapping" checked> Snap outlet to river<span class="opt-info" data-tip="Move the outlet to the nearest river cell before delineating. Turn off to disable pour point snapping and use your exact click. Useful only if you have already placed the point precisely on the channel. Turning this off usually gives bad results--watersheds much smaller than the one you're looking for.">i</span></label>
     <div class="opt-num">
-      <label for="opt-search_dist">Search dist. (km) <span class="opt-info" data-tip="Maximum distance (km) for two searches: the nearest catchment, if your click isn't inside one, and the nearest river to snap the outlet to. If no river is that close, delineation fails. Range 0.1–50 km.">i</span></label>
+      <label for="opt-search_dist">Search dist. (km) <span class="opt-info" data-tip="Maximum distance (km) for two searches: the nearest catchment, if your click isn't inside one, and the nearest river to snap the outlet to. If no river is that close, delineation fails. For a flow path that starts offshore, the second search is for the nearest land instead. Range 0.1–50 km.">i</span></label>
       <input type="number" id="opt-search_dist" min="0.1" max="50" step="0.1" value="5.0">
     </div>
-    <div class="opt-num">
+    <div class="opt-num ws-only">
       <label for="opt-stream_threshold_km2">Stream threshold (km²) <span class="opt-info" data-tip="Minimum upstream drainage area (km²) for a cell to count as a river when snapping. This is also the smallest watershed you can delineate. Too low can snap onto minor channels; above 25 km², small headwater outlets may fail to snap.">i</span></label>
       <input type="number" id="opt-stream_threshold_km2" min="0.1" step="0.1" value="25.0">
     </div>
@@ -415,25 +444,33 @@
 
 <!-- Legend -->
 <div id="legend">
-  <div class="legend-row" data-layer="watershed" title="Click to show/hide"><div class="swatch watershed"></div> Watershed</div>
-  <div class="legend-row" data-layer="rivers" title="Click to show/hide"><div class="swatch river"></div> Rivers</div>
-  <div class="legend-row" data-layer="downstream" title="Click to show/hide"><div class="swatch downstream"></div> Downstream path</div>
-  <div class="legend-row" data-layer="outlet-requested" title="Click to show/hide"><div class="swatch outlet-requested"></div> Outlet, requested</div>
-  <div class="legend-row" data-layer="outlet-snapped" title="Click to show/hide"><div class="swatch outlet-snapped"></div> Outlet, snapped</div>
+  <div class="legend-row" data-layer="watershed" data-task="watershed" title="Click to show/hide"><div class="swatch watershed"></div> Watershed</div>
+  <div class="legend-row" data-layer="rivers" data-task="watershed" title="Click to show/hide"><div class="swatch river"></div> Rivers</div>
+  <div class="legend-row" data-layer="outlet-requested" data-task="watershed" title="Click to show/hide"><div class="swatch outlet-requested"></div> Outlet, requested</div>
+  <div class="legend-row" data-layer="outlet-snapped" data-task="watershed" title="Click to show/hide"><div class="swatch outlet-snapped"></div> Outlet, snapped</div>
+  <div class="legend-row" data-layer="flowpath" data-task="flowpath" title="Click to show/hide"><div class="swatch river"></div> Flow path</div>
+  <div class="legend-row" data-layer="start" data-task="flowpath" title="Click to show/hide"><div class="swatch outlet-requested"></div> Starting point</div>
 </div>
 
 <!-- Info panel -->
 <div id="info-panel">
-  <h3>Watershed Info</h3>
-  <div class="stat">Outlet Lat: <span id="info-lat">—</span></div>
-  <div class="stat">Outlet Lng: <span id="info-lng">—</span></div>
-  <div class="stat">Watershed area: <span id="info-area">—</span> km²</div>
-  <div class="stat">River reaches returned: <span id="info-rivers">—</span></div>
-  <div class="stat" id="info-downstream-row">Downstream path: <span id="info-downstream">—</span> km</div>
+  <h3 id="info-title">Watershed Info</h3>
+  <div class="info-block" data-task="watershed">
+    <div class="stat">Outlet Lat: <span id="info-lat">—</span></div>
+    <div class="stat">Outlet Lng: <span id="info-lng">—</span></div>
+    <div class="stat">Watershed area: <span id="info-area">—</span> km²</div>
+    <div class="stat">River reaches returned: <span id="info-rivers">—</span></div>
+  </div>
+  <div class="info-block" data-task="flowpath">
+    <div class="stat">Start Lat: <span id="info-fp-lat">—</span></div>
+    <div class="stat">Start Lng: <span id="info-fp-lng">—</span></div>
+    <div class="stat">River reaches: <span id="info-fp-reaches">—</span></div>
+    <div class="stat">Length: <span id="info-fp-length">—</span> km</div>
+  </div>
   <div id="download-links">
-    <a id="dl-watershed"  class="dl-btn" download="watershed.geojson">⬇ Watershed</a>
-    <a id="dl-rivers"     class="dl-btn" download="rivers.geojson">⬇ Rivers</a>
-    <a id="dl-downstream" class="dl-btn" download="downstream.geojson">⬇ Downstream</a>
+    <a id="dl-watershed" class="dl-btn" download="watershed.geojson">⬇ Watershed</a>
+    <a id="dl-rivers"    class="dl-btn" download="rivers.geojson">⬇ Rivers</a>
+    <a id="dl-flowpath"  class="dl-btn" download="flowpath.geojson">⬇ Flow path</a>
   </div>
 </div>
 
@@ -488,16 +525,18 @@ map.on('mousemove', (e) => {
 map.on('mouseout', () => { pointerCoords.textContent = ''; });
 
 // ── Layer groups ──────────────────────────────────────────────────────────
-let watershedLayer  = null;
-let riversLayer     = null;
-let downstreamLayer = null;
-let outletLayer     = null;
+let watershedLayer = null;
+let riversLayer    = null;
+let outletLayer    = null;
+let flowpathLayer  = null;
+let startLayer     = null;
 
 function clearLayers() {
-  if (watershedLayer)  { map.removeLayer(watershedLayer);  watershedLayer  = null; }
-  if (riversLayer)     { map.removeLayer(riversLayer);     riversLayer     = null; }
-  if (downstreamLayer) { map.removeLayer(downstreamLayer); downstreamLayer = null; }
-  if (outletLayer)     { map.removeLayer(outletLayer);     outletLayer     = null; }
+  if (watershedLayer) { map.removeLayer(watershedLayer); watershedLayer = null; }
+  if (riversLayer)    { map.removeLayer(riversLayer);    riversLayer    = null; }
+  if (outletLayer)    { map.removeLayer(outletLayer);    outletLayer    = null; }
+  if (flowpathLayer)  { map.removeLayer(flowpathLayer);  flowpathLayer  = null; }
+  if (startLayer)     { map.removeLayer(startLayer);     startLayer     = null; }
 }
 
 // ── Legend layer toggling (plotly-style) ─────────────────────────────────
@@ -507,15 +546,17 @@ function clearLayers() {
 const layerVisibility = {
   'watershed':        true,
   'rivers':           true,
-  'downstream':       true,
   'outlet-requested': true,
   'outlet-snapped':   true,
+  'flowpath':         true,
+  'start':            true,
 };
 
 function layersForKey(key) {
-  if (key === 'watershed')  return watershedLayer  ? [watershedLayer]  : [];
-  if (key === 'rivers')     return riversLayer     ? [riversLayer]     : [];
-  if (key === 'downstream') return downstreamLayer ? [downstreamLayer] : [];
+  if (key === 'watershed') return watershedLayer ? [watershedLayer] : [];
+  if (key === 'rivers')    return riversLayer    ? [riversLayer]    : [];
+  if (key === 'flowpath')  return flowpathLayer  ? [flowpathLayer]  : [];
+  if (key === 'start')     return startLayer     ? [startLayer]     : [];
   if (!outletLayer) return [];
   const type = key.replace('outlet-', '');
   return outletLayer.getLayers().filter(l => l.feature?.properties?.type === type);
@@ -567,21 +608,28 @@ function showError(msg) {
   errorTimer = setTimeout(() => { errorToast.style.display = 'none'; }, 5000);
 }
 
-function updateInfoPanel(lat, lng, watershedArea, riverCount, downstreamKm) {
+function updateInfoPanel(lat, lng, watershedArea, riverCount) {
   document.getElementById('info-lat').textContent     = lat.toFixed(3);
   document.getElementById('info-lng').textContent     = lng.toFixed(3);
   document.getElementById('info-area').textContent    = watershedArea.toLocaleString();
   document.getElementById('info-rivers').textContent = riverCount !== null ? riverCount.toLocaleString() : 'none';
-  document.getElementById('info-downstream').textContent =
-    downstreamKm !== null ? Math.round(downstreamKm).toLocaleString() : '—';
-  document.getElementById('info-downstream-row').style.display = downstreamKm !== null ? '' : 'none';
+  infoPanel.style.display = 'block';
+}
+
+function updateFlowpathInfo(lat, lng, reachCount, lengthKm) {
+  document.getElementById('info-fp-lat').textContent     = lat.toFixed(3);
+  document.getElementById('info-fp-lng').textContent     = lng.toFixed(3);
+  document.getElementById('info-fp-reaches').textContent = reachCount.toLocaleString();
+  // Two significant figures for long paths, as on Global Watersheds
+  document.getElementById('info-fp-length').textContent =
+    lengthKm >= 100 ? Number(lengthKm.toPrecision(2)).toLocaleString() : lengthKm.toFixed(1);
   infoPanel.style.display = 'block';
 }
 
 // ── Download helpers ──────────────────────────────────────────────────────
 let _prevBlobUrls = [];
 
-function setDownloadLinks(watershedGeojson, riversGeojson, downstreamGeojson) {
+function setDownloadLinks(watershedGeojson, riversGeojson, flowpathGeojson) {
   // Revoke any blob URLs from the previous delineation to free memory
   _prevBlobUrls.forEach(u => URL.revokeObjectURL(u));
   _prevBlobUrls = [];
@@ -589,7 +637,7 @@ function setDownloadLinks(watershedGeojson, riversGeojson, downstreamGeojson) {
   const dlRow = document.getElementById('download-links');
   const dlW   = document.getElementById('dl-watershed');
   const dlR   = document.getElementById('dl-rivers');
-  const dlD   = document.getElementById('dl-downstream');
+  const dlF   = document.getElementById('dl-flowpath');
 
   function makeBlob(geojson) {
     const blob = new Blob([JSON.stringify(geojson, null, 2)], { type: 'application/geo+json' });
@@ -612,11 +660,11 @@ function setDownloadLinks(watershedGeojson, riversGeojson, downstreamGeojson) {
     dlR.style.display = 'none';
   }
 
-  if (downstreamGeojson) {
-    dlD.href = makeBlob(downstreamGeojson);
-    dlD.style.display = '';
+  if (flowpathGeojson) {
+    dlF.href = makeBlob(flowpathGeojson);
+    dlF.style.display = '';
   } else {
-    dlD.style.display = 'none';
+    dlF.style.display = 'none';
   }
 
   dlRow.style.display = 'flex';
@@ -664,9 +712,8 @@ document.querySelectorAll('#options-panel .opt-info').forEach((el) => {
   el.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); });
 });
 
-// Checkbox option ids -> config field names. 'downstream' is not a config
-// field: it asks the server to trace the downstream path too.
-const BOOL_OPTS = ['rivers', 'outlets', 'downstream', 'high_res', 'snapping', 'fill', 'clean', 'simplify', 'smooth'];
+// Checkbox option ids -> config field names.
+const BOOL_OPTS = ['rivers', 'outlets', 'high_res', 'snapping', 'fill', 'clean', 'simplify', 'smooth'];
 // Number option ids -> config field names.
 const NUM_OPTS = [
   'fill_area_max', 'simplify_tolerance',
@@ -706,25 +753,181 @@ function collectOptions() {
   return options;
 }
 
-// ── Delineation ───────────────────────────────────────────────────────────
+// ── Task: watershed (upstream) or flow path (downstream) ─────────────────
+// As on Global Watersheds, a click either delineates the watershed upstream
+// of the point or traces the flow path downstream from it, never both.
+const taskSelect = document.getElementById('task');
+const TASKS = {
+  watershed: {
+    endpoint: '/delineate',
+    subtitle: 'Click anywhere on the map to delineate the upstream watershed',
+    ready:    'Ready - click the map to delineate a watershed',
+    busy:     'Delineating watershed',
+    done:     'Done: click elsewhere to delineate another watershed',
+    info:     'Watershed Info',
+  },
+  flowpath: {
+    endpoint: '/flowpath',
+    subtitle: 'Click anywhere on the map to trace the flow path downstream',
+    ready:    'Ready - click the map to trace a flow path',
+    busy:     'Tracing flow path',
+    done:     'Done: click elsewhere to trace another flow path',
+    info:     'Flow Path Info',
+  },
+};
+let task = 'watershed';
+// Incremented by every click and task switch, so a response that arrives
+// after the user has moved on is dropped instead of drawn.
+let requestSeq = 0;
+
+function setTask(newTask) {
+  task = newTask;
+  taskSelect.value = newTask;
+  requestSeq++;
+  clearLayers();
+  infoPanel.style.display = 'none';
+  document.getElementById('subtitle').textContent = TASKS[task].subtitle;
+  document.getElementById('info-title').textContent = TASKS[task].info;
+  document.querySelectorAll('#legend .legend-row[data-task], #info-panel .info-block[data-task]')
+    .forEach(el => el.classList.toggle('task-hidden', el.dataset.task !== task));
+  optionsPanel.classList.toggle('flowpath', task === 'flowpath');
+  setReady(TASKS[task].ready);
+}
+
+taskSelect.addEventListener('change', () => setTask(taskSelect.value));
+
+// Keyboard shortcuts, as on Global Watersheds: U or W for upstream, D or F
+// for downstream. Ignored while typing in an option field.
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.closest('input, select, textarea')) return;
+  const key = e.key.toLowerCase();
+  if ((key === 'u' || key === 'w') && task !== 'watershed') setTask('watershed');
+  if ((key === 'd' || key === 'f') && task !== 'flowpath') setTask('flowpath');
+});
+
+// The browser may restore the selector's value on reload; start in that task
+setTask(taskSelect.value);
+
+// Line weight grows with stream order, as on the Global Watersheds web app:
+// the mainstem is drawn thicker than its tributaries. Features without a
+// stream order (the raster part of a flow path) are drawn thinnest.
+const RIVER_COLOR = '#0e6fad';
+const RIVER_WEIGHT_MULTIPLIER = 1.2;
+
+function riverStyle(features) {
+  const sorderMin = features.reduce(
+    (min, f) => Math.min(min, f.properties?.sorder ?? Infinity), Infinity);
+  return (feature) => {
+    const sorderEffective = (feature.properties?.sorder ?? sorderMin) - sorderMin + 1;
+    return {
+      color:    RIVER_COLOR,
+      weight:   Math.sqrt(sorderEffective) * RIVER_WEIGHT_MULTIPLIER,
+      opacity:  0.85,
+      lineJoin: 'round',
+    };
+  };
+}
+
+function pointMarker(latlng, isSnapped) {
+  return L.circleMarker(latlng, {
+    radius:      isSnapped ? 6 : 5,
+    fillColor:   isSnapped ? '#e05c1a' : '#fee12b',
+    color:       '#fff',
+    weight:      2,
+    opacity:     1,
+    fillOpacity: 0.95,
+  });
+}
+
+function showWatershed(lat, lng, data) {
+  // ── Watershed polygon ──
+  let watershedArea = null;
+  if (data.watershed) {
+    watershedArea = data.watershed.features[0].properties.area_km2;
+    watershedLayer = L.geoJSON(data.watershed, {
+      style: {
+        color:       '#f50a0a',
+        weight:      2,
+        opacity:     0.9,
+        fillColor:   '#e65c5c',
+        fillOpacity: 0.22,
+      },
+    }).addTo(map);
+    map.flyToBounds(watershedLayer.getBounds(), { padding: [40, 40], duration: 1.5 });
+  }
+
+  // ── Rivers ──
+  let riverCount = null;
+  if (data.rivers) {
+    const features = data.rivers.features || [];
+    riverCount = features.length - 1;
+    riversLayer = L.geoJSON(data.rivers, { style: riverStyle(features) }).addTo(map);
+  }
+
+  // ── Outlets ──
+  if (data.outlets) {
+    outletLayer = L.geoJSON(data.outlets, {
+      pointToLayer: (feature, latlng) => pointMarker(latlng, feature.properties?.type === 'snapped'),
+      onEachFeature: (feature, layer) => {
+        if (feature.properties?.type) {
+          layer.bindTooltip(feature.properties.type, { permanent: false });
+        }
+      },
+    }).addTo(map);
+  }
+
+  updateInfoPanel(lat, lng, watershedArea, riverCount);
+  setDownloadLinks(data.watershed, data.rivers, null);
+}
+
+function showFlowpath(lat, lng, data) {
+  // ── Flow path, drawn like rivers ──
+  const features = data.flowpath.features || [];
+  flowpathLayer = L.geoJSON(data.flowpath, {
+    style: riverStyle(features),
+    onEachFeature: (feature, layer) => {
+      const p = feature.properties || {};
+      const what = p.type === 'raster'
+        ? 'Flow path to the river network (flow direction raster)'
+        : `River reach ${p.comid}`;
+      layer.bindTooltip(`${what}<br>${p.dist_km.toLocaleString()} km from the starting point`, { sticky: true });
+    },
+  }).addTo(map);
+  // maxZoom keeps a path of a few cells (near the coast) from zooming in to street level
+  map.flyToBounds(flowpathLayer.getBounds(), { padding: [40, 40], duration: 1.5, maxZoom: 14 });
+
+  // ── Starting point: where the user clicked ──
+  startLayer = pointMarker([lat, lng], false).bindTooltip('starting point').addTo(map);
+
+  const reachCount = features.filter(f => f.properties?.type === 'reach').length;
+  const lengthKm = features.length ? features[features.length - 1].properties.dist_km : 0;
+  updateFlowpathInfo(lat, lng, reachCount, lengthKm);
+  setDownloadLinks(null, null, data.flowpath);
+}
+
+// ── Click: delineate or trace ─────────────────────────────────────────────
 map.on('click', async (e) => {
   const { lat, lng } = e.latlng;
+  const thisTask = task;
+  const seq = ++requestSeq;
 
   clearLayers();
-  setLoading(`Delineating watershed at (${lat.toFixed(4)}, ${lng.toFixed(4)})…`);
+  setLoading(`${TASKS[thisTask].busy} at (${lat.toFixed(4)}, ${lng.toFixed(4)})…`);
   infoPanel.style.display = 'none';
   document.getElementById('download-links').style.display = 'none';
 
-  const options = collectOptions();
-
   try {
-    const resp = await fetch('/delineate', {
+    const resp = await fetch(TASKS[thisTask].endpoint, {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ lat, lng, options }),
+      body:    JSON.stringify({ lat, lng, options: collectOptions() }),
     });
 
     const data = await resp.json();
+
+    // The user clicked again, or switched tasks, while this one ran
+    if (seq !== requestSeq) return;
 
     if (!resp.ok || data.error) {
       showError(data.error || `Server error ${resp.status}`);
@@ -732,106 +935,18 @@ map.on('click', async (e) => {
       return;
     }
 
-    // ── Watershed polygon ──
-    let watershedArea = null;
-    if (data.watershed) {
-      watershedArea = data.watershed.features[0].properties.area_km2;
-      watershedLayer = L.geoJSON(data.watershed, {
-        style: {
-          color:       '#f50a0a',
-          weight:      2,
-          opacity:     0.9,
-          fillColor:   '#e65c5c',
-          fillOpacity: 0.22,
-        },
-      }).addTo(map);
-    }
-
-    // ── Rivers ──
-    let riverCount = null;
-    if (data.rivers) {
-      const features = data.rivers.features || [];
-      riverCount = features.length - 1;
-      // Line weight grows with stream order, as on the Global Watersheds
-      // web app: the mainstem is drawn thicker than its tributaries.
-      const RIVER_COLOR = '#0e6fad';
-      const RIVER_WEIGHT_MULTIPLIER = 1.2;
-      const sorderMin = features.reduce(
-        (min, f) => Math.min(min, f.properties?.sorder ?? Infinity), Infinity);
-      riversLayer = L.geoJSON(data.rivers, {
-        style: (feature) => {
-          const sorderEffective = (feature.properties?.sorder ?? sorderMin) - sorderMin + 1;
-          return {
-            color:    RIVER_COLOR,
-            weight:   Math.sqrt(sorderEffective) * RIVER_WEIGHT_MULTIPLIER,
-            opacity:  0.85,
-            lineJoin: 'round',
-          };
-        },
-      }).addTo(map);
-    }
-
-    // ── Downstream flow path ──
-    // Drawn after the rivers so it sits on top where the two meet at the outlet
-    let downstreamKm = null;
-    if (data.downstream) {
-      const features = data.downstream.features || [];
-      if (features.length) downstreamKm = features[features.length - 1].properties.dist_km;
-      downstreamLayer = L.geoJSON(data.downstream, {
-        style: {
-          color:    '#7b2cbf',
-          weight:   3,
-          opacity:  0.9,
-          lineJoin: 'round',
-          lineCap:  'round',
-        },
-        onEachFeature: (feature, layer) => {
-          const p = feature.properties || {};
-          const what = p.type === 'raster' ? 'Small stream, to the river network' : `River reach ${p.comid}`;
-          layer.bindTooltip(`${what}<br>${p.dist_km.toLocaleString()} km below the outlet`, { sticky: true });
-        },
-      }).addTo(map);
-    } else if (options.downstream) {
-      showError('Could not trace the downstream path from this outlet.');
-    }
-
-    // Zoom to the watershed, and the downstream path with it
-    if (watershedLayer) {
-      const bounds = watershedLayer.getBounds();
-      if (downstreamLayer) bounds.extend(downstreamLayer.getBounds());
-      map.flyToBounds(bounds, { padding: [40, 40], duration: 1.5 });
-    }
-
-    // ── Outlets ──
-    if (data.outlets) {
-      outletLayer = L.geoJSON(data.outlets, {
-        pointToLayer: (feature, latlng) => {
-          const isSnapped = feature.properties?.type === 'snapped';
-          return L.circleMarker(latlng, {
-            radius:      isSnapped ? 6 : 5,
-            fillColor:   isSnapped ? '#e05c1a' : '#fee12b',
-            color:       '#fff',
-            weight:      2,
-            opacity:     1,
-            fillOpacity: 0.95,
-          });
-        },
-        onEachFeature: (feature, layer) => {
-          if (feature.properties?.type) {
-            layer.bindTooltip(feature.properties.type, { permanent: false });
-          }
-        },
-      }).addTo(map);
+    if (thisTask === 'flowpath') {
+      showFlowpath(lat, lng, data);
+    } else {
+      showWatershed(lat, lng, data);
     }
 
     // Re-apply any layers toggled off via the legend to the fresh layers
     applyLayerVisibility();
-
-    updateInfoPanel(lat, lng, watershedArea, riverCount, downstreamKm);
-    setDownloadLinks(data.watershed, data.rivers, data.downstream);
-    setReady(`Done: click elsewhere to delineate another watershed`);
+    setReady(TASKS[thisTask].done);
 
   } catch (err) {
+    if (seq !== requestSeq) return;
     console.error(err);
     showError('Network or server error. Is the Flask server running?');
     setReady('Error: see console for details');

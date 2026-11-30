@@ -19,17 +19,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   took 0.24 s on a laptop, with the river database already in the file
   cache. It needs no new index: each step down the river network looks up
   `rivers.comid`, the table's primary key.
-- The `delineate` command has a `--downstream` option that also writes the
-  downstream flow path, as a `downstream` layer in the GeoPackage or a
-  `downstream_<id>` file in other formats. `write_outputs()` takes the path
-  as a new `downstream_gdf` argument.
-- The web app has a **Trace downstream path** option. The map draws the path
-  below the watershed, the info panel gives its length, and a button
-  downloads it as GeoJSON. The `/delineate` endpoint takes it as
-  `options.downstream` and returns it as `downstream`.
-- The command line and the web app start the downstream path at the
-  watershed's snapped outlet, so it carries on from where the watershed
-  ends.
+- `delineate --flowpath` traces the flow path from each point instead of
+  delineating its watershed, and writes it to `flowpath_<id>.gpkg` (layer
+  `flowpath`) or a `flowpath_<id>` file in other formats. `write_outputs()`
+  takes a flow path as a new `flowpath_gdf` argument, and its
+  `watershed_gdf` argument is now optional.
+- The web app can trace flow paths. As on Global Watersheds, a selector at
+  the top of the page sets what a click does: delineate the watershed
+  upstream of the point, or trace the flow path downstream from it (keys
+  U/W and D/F). The flow path starts at the point clicked. The info panel
+  gives its length and number of river reaches, and a button downloads it
+  as GeoJSON. Options that apply only to watersheds are greyed out. The new
+  `/flowpath` endpoint takes the same request body as `/delineate` and
+  returns `{"flowpath": ...}`.
 
 ### Changed
 

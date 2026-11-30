@@ -42,7 +42,7 @@ ruff 0.17 widened its defaults.
 ```bash
 delineate --point 64.71072 -21.60337                      # single point (watershed, rivers, outlets)
 delineate --point 64.71072 -21.60337 --rivers false --outlets false  # watershed only
-delineate --point 64.71072 -21.60337 --downstream          # also the flow path to the sea
+delineate --point 64.71072 -21.60337 --flowpath            # flow path to the sea, instead
 delineate --csv outlets.csv --output-format geojson        # batch (needs id,lat,lon cols)
 delineator_download --basin 62                             # pre-download a megabasin
 delineator_dir                                            # print the data directory
@@ -131,9 +131,11 @@ In high-res mode it first walks the D8 flowdir raster from the point
 (`merit_detailed._trace_flow_path`, windowed reads) until a cell drains ≥ 25 km², which
 puts it on a reach; then it follows `rivers.nextdownid` with a recursive CTE
 (`queries.get_downstream_reaches`). `rivers.comid` is the table's `INTEGER PRIMARY KEY`,
-so the downstream walk needs no extra index. The CLI (`--downstream`) and the web app
-(`options.downstream`, not a config field) start it at the watershed's snapped outlet
-via `core._downstream_start`. Data facts it relies on: river lines are
+so the downstream walk needs no extra index. As on the Global Watersheds web app, a
+flow path is an alternative to a watershed, never added to one: `delineate --flowpath`
+writes only the flow path (`flowpath_<id>.gpkg`), and the web app does one task per
+click, `/delineate` or `/flowpath`. Both trace from the point itself. Data facts it
+relies on: river lines are
 stored downstream end first; the rasters' origin is offset half a pixel
 (e.g. −25.000417, 74.999583), so reach vertices sit on raster cell centers and
 catchment polygon edges on pixel edges; the bundled Iceland data has no coastal unit
