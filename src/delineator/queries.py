@@ -2,6 +2,7 @@ import logging
 import sqlite3
 import struct
 from collections import defaultdict
+from contextlib import closing
 import geopandas as gpd
 from shapely.geometry import Polygon, MultiPolygon
 from pyproj import Geod
@@ -54,6 +55,88 @@ def get_upstream_comids(conn: sqlite3.Connection, home_unit_catchment: int) -> l
     upstream_comids = [row[0] for row in rows]
 
     return upstream_comids
+
+
+def get_downstream_comids(conn: sqlite3.Connection, comid: int) -> list[int]:
+    """
+    Get the COMIDs of the river reaches downstream of a reach, in flow order.
+
+    Follows the ``nextdownid`` column of the ``rivers`` table with a recursive
+    SQL query until it reaches the river mouth or inland sink, where
+    ``nextdownid`` is 0. Each step looks up ``comid``, the table's integer
+    primary key, so it needs no other index.
+
+    Parameters
+    ----------
+    conn : sqlite3.Connection
+        SQLite connection to the river database ``rivers{NN}.db``.
+    comid : int
+        COMID of the first reach.
+
+    Returns
+    -------
+    list[int]
+        The first reach, then each reach below it, ending with the reach at
+        the river mouth or sink. Empty if ``comid`` is not in the table (a
+        coastal unit catchment has no reach).
+    """
+    sql = """
+    WITH RECURSIVE downstream(comid, nextdownid, step) AS (
+        SELECT comid, nextdownid, 0 FROM rivers WHERE comid = ?
+        UNION ALL
+        SELECT r.comid, r.nextdownid, d.step + 1
+        FROM rivers r
+        INNER JOIN downstream d ON r.comid = d.nextdownid
+    )
+    SELECT comid FROM downstream ORDER BY step;
+    """
+    return [row[0] for row in conn.execute(sql, (int(comid),))]
+
+
+def get_downstream_reaches(comid: int, config: DelineatorConfig) -> gpd.GeoDataFrame | None:
+    """
+    Get the river reaches from a reach down to the river mouth or inland sink.
+
+    Parameters
+    ----------
+    comid : int
+        COMID of the first reach. The first two digits identify the
+        megabasin, which determines the river database to read.
+    config : DelineatorConfig
+        Configuration used to locate (and, if allowed, download) the river
+        database.
+
+    Returns
+    -------
+    GeoDataFrame or None
+        One row per reach, in flow order, with the columns ``comid``,
+        ``lengthkm``, ``uparea`` and ``sorder`` from the river database. The
+        geometries are as stored, which runs each line from its downstream
+        end to its upstream end. None if the river database is unavailable or
+        has no reach ``comid``.
+    """
+    megabasin = str(comid)[0:2]
+    rivers_db_file = f"rivers{megabasin}.db"
+    rivers_db_path = _find_data_file(rivers_db_file, config)
+    if rivers_db_path is None:
+        # _find_data_file has already logged a warning
+        return None
+
+    with closing(sqlite3.connect(rivers_db_path)) as conn:
+        comids = get_downstream_comids(conn, comid)
+    if not comids:
+        logger.warning(f"No river reach {comid} in {rivers_db_file}.")
+        return None
+
+    id_list = ", ".join(str(c) for c in comids)
+    gdf = gpd.read_file(
+        rivers_db_path,
+        sql=f"SELECT comid, lengthkm, uparea, sorder, geometry FROM rivers WHERE comid IN ({id_list})",
+    )
+
+    # Put the reaches in flow order
+    position = {c: i for i, c in enumerate(comids)}
+    return gdf.iloc[gdf["comid"].map(position).argsort()].reset_index(drop=True)
 
 
 def get_hiearchical_basins(conn: sqlite3.Connection, upstream_catchment_list: list[int]) -> dict:

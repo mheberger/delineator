@@ -29,6 +29,14 @@ CHAIKIN_ITERATIONS = 3               # each iteration doubles ring vertex count
 # MERIT-Hydro flow direction uses the ESRI standard for flow direction
 DIRMAP = (64, 128, 1, 2, 4, 8, 16, 32)
 
+# Other values in the MERIT-Hydro flow direction rasters: a river mouth (flow
+# leaves the land), an inland depression (flow ends in an endorheic sink), and
+# no data (the ocean, and since data version v4, everything outside the
+# megabasin).
+FDIR_RIVER_MOUTH = 0
+FDIR_INLAND_SINK = 255
+FDIR_NODATA = 247
+
 # If the user specifies to round the coordinates in the geodata files, how
 # many decimal places shall we use?
 ROUNDING_DECIMALS = 6

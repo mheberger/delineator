@@ -42,6 +42,7 @@ ruff 0.17 widened its defaults.
 ```bash
 delineate --point 64.71072 -21.60337                      # single point (watershed, rivers, outlets)
 delineate --point 64.71072 -21.60337 --rivers false --outlets false  # watershed only
+delineate --point 64.71072 -21.60337 --downstream          # also the flow path to the sea
 delineate --csv outlets.csv --output-format geojson        # batch (needs id,lat,lon cols)
 delineator_download --basin 62                             # pre-download a megabasin
 delineator_dir                                            # print the data directory
@@ -123,8 +124,23 @@ Pipeline steps in `core.delineate`:
    and smooth.
 7. Optional rivers (`queries.get_rivers`) and outlet points.
 
+`trace_downstream(lat, lng, config)` in `core.py` is the second entry point. It
+returns one GeoDataFrame (or `None`, same no-raise rule) of the flow path from a point
+to the river mouth or inland sink, one row per segment, lines drawn in flow order.
+In high-res mode it first walks the D8 flowdir raster from the point
+(`merit_detailed._trace_flow_path`, windowed reads) until a cell drains ≥ 25 km², which
+puts it on a reach; then it follows `rivers.nextdownid` with a recursive CTE
+(`queries.get_downstream_reaches`). `rivers.comid` is the table's `INTEGER PRIMARY KEY`,
+so the downstream walk needs no extra index. The CLI (`--downstream`) and the web app
+(`options.downstream`, not a config field) start it at the watershed's snapped outlet
+via `core._downstream_start`. Data facts it relies on: river lines are
+stored downstream end first; the rasters' origin is offset half a pixel
+(e.g. −25.000417, 74.999583), so reach vertices sit on raster cell centers and
+catchment polygon edges on pixel edges; the bundled Iceland data has no coastal unit
+catchments (coastal strips are simply outside every `l0_basins` polygon).
+
 Module map:
-- `core.py` — orchestration (`delineate`, `downloader`).
+- `core.py` — orchestration (`delineate`, `trace_downstream`, `downloader`).
 - `settings.py` — `DelineatorConfig` dataclass: the single source of truth for all
   options + validation + env-var resolution (`DELINEATOR_DATA_DIR`,
   `DELINEATOR_OUTPUT_DIR`, `DELINEATOR_AUTO_DOWNLOAD`). Config objects are mutable and
@@ -133,6 +149,7 @@ Module map:
 - `queries.py` — all SQL against the basin/river DBs.
 - `spatial.py` — point-in-polygon lookups.
 - `merit_detailed.py` — the only raster/pysheds code; runs on a single catchment for speed.
+  Also the downstream flow-path walk (`_trace_flow_path`), which uses rasterio directly.
 - `smoothing.py` — optional output beautification (`config.smooth`): Catmull-Rom splines for
   rivers, Chaikin corner cutting for the watershed boundary. Runs last, after simplify/clean.
 - `data.py` / `download.py` — locating and fetching data files (pooch, hashes, stale-data warnings).

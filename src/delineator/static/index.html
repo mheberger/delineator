@@ -119,10 +119,13 @@
       padding-top: 9px;
       border-top: 1px solid var(--border);
       display: none;
+      flex-wrap: wrap;
       gap: 8px;
     }
     .dl-btn {
-      flex: 1;
+      flex: 1 1 auto;
+      padding-left: 6px;
+      padding-right: 6px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -173,6 +176,10 @@
     .swatch.river {
       background: #0e6fad;
       height: 3px; border-radius: 2px;
+    }
+    .swatch.downstream {
+      background: #7b2cbf;
+      height: 4px; border-radius: 2px;
     }
     .swatch.outlet-requested {
       width: 12px; height: 12px; border-radius: 50%;
@@ -362,6 +369,7 @@
       <label for="opt-num_stream_orders">Stream orders <span class="opt-info" data-tip="How many stream orders of rivers to include. Higher values add more small tributaries; 9 or more returns every reach. Only used when 'Return rivers' is on.">i</span></label>
       <input type="number" id="opt-num_stream_orders" min="1" step="1" value="4">
     </div>
+    <label class="opt-check"><input type="checkbox" id="opt-downstream"> Trace downstream path<span class="opt-info" data-tip="Also draw the flow path from the outlet down to the sea, or to an inland sink such as Lake Eyre. The map zooms out to show the whole path, which for a big river can cross a continent.">i</span></label>
   </div>
 
   <div class="opt-group">
@@ -409,6 +417,7 @@
 <div id="legend">
   <div class="legend-row" data-layer="watershed" title="Click to show/hide"><div class="swatch watershed"></div> Watershed</div>
   <div class="legend-row" data-layer="rivers" title="Click to show/hide"><div class="swatch river"></div> Rivers</div>
+  <div class="legend-row" data-layer="downstream" title="Click to show/hide"><div class="swatch downstream"></div> Downstream path</div>
   <div class="legend-row" data-layer="outlet-requested" title="Click to show/hide"><div class="swatch outlet-requested"></div> Outlet, requested</div>
   <div class="legend-row" data-layer="outlet-snapped" title="Click to show/hide"><div class="swatch outlet-snapped"></div> Outlet, snapped</div>
 </div>
@@ -420,9 +429,11 @@
   <div class="stat">Outlet Lng: <span id="info-lng">—</span></div>
   <div class="stat">Watershed area: <span id="info-area">—</span> km²</div>
   <div class="stat">River reaches returned: <span id="info-rivers">—</span></div>
+  <div class="stat" id="info-downstream-row">Downstream path: <span id="info-downstream">—</span> km</div>
   <div id="download-links">
-    <a id="dl-watershed" class="dl-btn" download="watershed.geojson">⬇ Watershed</a>
-    <a id="dl-rivers"   class="dl-btn" download="rivers.geojson">⬇ Rivers</a>
+    <a id="dl-watershed"  class="dl-btn" download="watershed.geojson">⬇ Watershed</a>
+    <a id="dl-rivers"     class="dl-btn" download="rivers.geojson">⬇ Rivers</a>
+    <a id="dl-downstream" class="dl-btn" download="downstream.geojson">⬇ Downstream</a>
   </div>
 </div>
 
@@ -477,14 +488,16 @@ map.on('mousemove', (e) => {
 map.on('mouseout', () => { pointerCoords.textContent = ''; });
 
 // ── Layer groups ──────────────────────────────────────────────────────────
-let watershedLayer = null;
-let riversLayer    = null;
-let outletLayer    = null;
+let watershedLayer  = null;
+let riversLayer     = null;
+let downstreamLayer = null;
+let outletLayer     = null;
 
 function clearLayers() {
-  if (watershedLayer) { map.removeLayer(watershedLayer); watershedLayer = null; }
-  if (riversLayer)    { map.removeLayer(riversLayer);    riversLayer    = null; }
-  if (outletLayer)    { map.removeLayer(outletLayer);    outletLayer    = null; }
+  if (watershedLayer)  { map.removeLayer(watershedLayer);  watershedLayer  = null; }
+  if (riversLayer)     { map.removeLayer(riversLayer);     riversLayer     = null; }
+  if (downstreamLayer) { map.removeLayer(downstreamLayer); downstreamLayer = null; }
+  if (outletLayer)     { map.removeLayer(outletLayer);     outletLayer     = null; }
 }
 
 // ── Legend layer toggling (plotly-style) ─────────────────────────────────
@@ -494,13 +507,15 @@ function clearLayers() {
 const layerVisibility = {
   'watershed':        true,
   'rivers':           true,
+  'downstream':       true,
   'outlet-requested': true,
   'outlet-snapped':   true,
 };
 
 function layersForKey(key) {
-  if (key === 'watershed') return watershedLayer ? [watershedLayer] : [];
-  if (key === 'rivers')    return riversLayer    ? [riversLayer]    : [];
+  if (key === 'watershed')  return watershedLayer  ? [watershedLayer]  : [];
+  if (key === 'rivers')     return riversLayer     ? [riversLayer]     : [];
+  if (key === 'downstream') return downstreamLayer ? [downstreamLayer] : [];
   if (!outletLayer) return [];
   const type = key.replace('outlet-', '');
   return outletLayer.getLayers().filter(l => l.feature?.properties?.type === type);
@@ -552,18 +567,21 @@ function showError(msg) {
   errorTimer = setTimeout(() => { errorToast.style.display = 'none'; }, 5000);
 }
 
-function updateInfoPanel(lat, lng, watershedArea, riverCount) {
+function updateInfoPanel(lat, lng, watershedArea, riverCount, downstreamKm) {
   document.getElementById('info-lat').textContent     = lat.toFixed(3);
   document.getElementById('info-lng').textContent     = lng.toFixed(3);
   document.getElementById('info-area').textContent    = watershedArea.toLocaleString();
   document.getElementById('info-rivers').textContent = riverCount !== null ? riverCount.toLocaleString() : 'none';
+  document.getElementById('info-downstream').textContent =
+    downstreamKm !== null ? Math.round(downstreamKm).toLocaleString() : '—';
+  document.getElementById('info-downstream-row').style.display = downstreamKm !== null ? '' : 'none';
   infoPanel.style.display = 'block';
 }
 
 // ── Download helpers ──────────────────────────────────────────────────────
 let _prevBlobUrls = [];
 
-function setDownloadLinks(watershedGeojson, riversGeojson) {
+function setDownloadLinks(watershedGeojson, riversGeojson, downstreamGeojson) {
   // Revoke any blob URLs from the previous delineation to free memory
   _prevBlobUrls.forEach(u => URL.revokeObjectURL(u));
   _prevBlobUrls = [];
@@ -571,6 +589,7 @@ function setDownloadLinks(watershedGeojson, riversGeojson) {
   const dlRow = document.getElementById('download-links');
   const dlW   = document.getElementById('dl-watershed');
   const dlR   = document.getElementById('dl-rivers');
+  const dlD   = document.getElementById('dl-downstream');
 
   function makeBlob(geojson) {
     const blob = new Blob([JSON.stringify(geojson, null, 2)], { type: 'application/geo+json' });
@@ -591,6 +610,13 @@ function setDownloadLinks(watershedGeojson, riversGeojson) {
     dlR.style.display = '';
   } else {
     dlR.style.display = 'none';
+  }
+
+  if (downstreamGeojson) {
+    dlD.href = makeBlob(downstreamGeojson);
+    dlD.style.display = '';
+  } else {
+    dlD.style.display = 'none';
   }
 
   dlRow.style.display = 'flex';
@@ -638,8 +664,9 @@ document.querySelectorAll('#options-panel .opt-info').forEach((el) => {
   el.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); });
 });
 
-// Checkbox option ids -> config field names.
-const BOOL_OPTS = ['rivers', 'outlets', 'high_res', 'snapping', 'fill', 'clean', 'simplify', 'smooth'];
+// Checkbox option ids -> config field names. 'downstream' is not a config
+// field: it asks the server to trace the downstream path too.
+const BOOL_OPTS = ['rivers', 'outlets', 'downstream', 'high_res', 'snapping', 'fill', 'clean', 'simplify', 'smooth'];
 // Number option ids -> config field names.
 const NUM_OPTS = [
   'fill_area_max', 'simplify_tolerance',
@@ -688,11 +715,13 @@ map.on('click', async (e) => {
   infoPanel.style.display = 'none';
   document.getElementById('download-links').style.display = 'none';
 
+  const options = collectOptions();
+
   try {
     const resp = await fetch('/delineate', {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ lat, lng, options: collectOptions() }),
+      body:    JSON.stringify({ lat, lng, options }),
     });
 
     const data = await resp.json();
@@ -716,7 +745,6 @@ map.on('click', async (e) => {
           fillOpacity: 0.22,
         },
       }).addTo(map);
-      map.flyToBounds(watershedLayer.getBounds(), { padding: [40, 40], duration: 1.5 });
     }
 
     // ── Rivers ──
@@ -741,6 +769,37 @@ map.on('click', async (e) => {
           };
         },
       }).addTo(map);
+    }
+
+    // ── Downstream flow path ──
+    // Drawn after the rivers so it sits on top where the two meet at the outlet
+    let downstreamKm = null;
+    if (data.downstream) {
+      const features = data.downstream.features || [];
+      if (features.length) downstreamKm = features[features.length - 1].properties.dist_km;
+      downstreamLayer = L.geoJSON(data.downstream, {
+        style: {
+          color:    '#7b2cbf',
+          weight:   3,
+          opacity:  0.9,
+          lineJoin: 'round',
+          lineCap:  'round',
+        },
+        onEachFeature: (feature, layer) => {
+          const p = feature.properties || {};
+          const what = p.type === 'raster' ? 'Small stream, to the river network' : `River reach ${p.comid}`;
+          layer.bindTooltip(`${what}<br>${p.dist_km.toLocaleString()} km below the outlet`, { sticky: true });
+        },
+      }).addTo(map);
+    } else if (options.downstream) {
+      showError('Could not trace the downstream path from this outlet.');
+    }
+
+    // Zoom to the watershed, and the downstream path with it
+    if (watershedLayer) {
+      const bounds = watershedLayer.getBounds();
+      if (downstreamLayer) bounds.extend(downstreamLayer.getBounds());
+      map.flyToBounds(bounds, { padding: [40, 40], duration: 1.5 });
     }
 
     // ── Outlets ──
@@ -768,8 +827,8 @@ map.on('click', async (e) => {
     // Re-apply any layers toggled off via the legend to the fresh layers
     applyLayerVisibility();
 
-    updateInfoPanel(lat, lng, watershedArea, riverCount);
-    setDownloadLinks(data.watershed, data.rivers);
+    updateInfoPanel(lat, lng, watershedArea, riverCount, downstreamKm);
+    setDownloadLinks(data.watershed, data.rivers, data.downstream);
     setReady(`Done: click elsewhere to delineate another watershed`);
 
   } catch (err) {

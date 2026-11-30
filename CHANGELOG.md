@@ -7,6 +7,30 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `trace_downstream(lat, lng, config)` traces the flow path from a point down
+  to the river mouth or inland sink, and returns it as a GeoDataFrame of
+  LineStrings in flow order. In high-res mode, the path starts at the point
+  itself and follows the flow direction raster until it meets a river reach,
+  then follows the MERIT-Basins reaches. Each row has the segment's length,
+  the distance from the start, the drainage area and the stream order. The
+  path from near Cusco to the mouth of the Amazon (6,100 km, 707 reaches)
+  took 0.24 s on a laptop, with the river database already in the file
+  cache. It needs no new index: each step down the river network looks up
+  `rivers.comid`, the table's primary key.
+- The `delineate` command has a `--downstream` option that also writes the
+  downstream flow path, as a `downstream` layer in the GeoPackage or a
+  `downstream_<id>` file in other formats. `write_outputs()` takes the path
+  as a new `downstream_gdf` argument.
+- The web app has a **Trace downstream path** option. The map draws the path
+  below the watershed, the info panel gives its length, and a button
+  downloads it as GeoJSON. The `/delineate` endpoint takes it as
+  `options.downstream` and returns it as `downstream`.
+- The command line and the web app start the downstream path at the
+  watershed's snapped outlet, so it carries on from where the watershed
+  ends.
+
 ### Changed
 
 - The `delineate` command now writes rivers and outlet points by default, so a

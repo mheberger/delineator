@@ -6,7 +6,7 @@ import click
 import pandas as pd
 import logging
 
-from delineator.core import delineate, downloader
+from delineator.core import delineate, downloader, trace_downstream, _downstream_start
 from delineator.settings import DelineatorConfig, _resolve_default_data_dir
 from delineator.util import write_outputs
 from delineator.constants import DATA_DIR_NAME, VALID_MEGABASINS
@@ -58,10 +58,13 @@ def serve_cli():
               help="Output the river network. On by default; use --rivers false to leave it out.")
 @click.option("--outlets", type=click.BOOL, default=True, is_flag=False, flag_value=True, metavar="[true|false]",
               help="Output the outlet points. On by default; use --outlets false to leave them out.")
-@click.option("--simplify", is_flag=True, help="Simplify the geometry of the watershed and rivers")
+@click.option("--downstream", type=click.BOOL, default=False, is_flag=False, flag_value=True, metavar="[true|false]",
+              help="Also trace the flow path downstream from each outlet to the sea or an inland sink."
+                   " Off by default; a bare --downstream turns it on.")
+@click.option("--simplify", is_flag=True, help="Simplify the geometry of the watershed, rivers and downstream path")
 @click.option("--verbose", is_flag=True, default=False, help="Show more information on the script's progress")
 def main(point, id, outlets_csv, data_dir, auto_download, high_res, output_dir,
-         output_format, fill, rivers, outlets, simplify, verbose):
+         output_format, fill, rivers, outlets, downstream, simplify, verbose):
     """Delineate watersheds from a CSV file or a single lat/lon point.
 
     Usage:
@@ -70,6 +73,8 @@ def main(point, id, outlets_csv, data_dir, auto_download, high_res, output_dir,
         delineate --point 48.834 2.263  # Watershed, rivers and outlets for a single outlet
 
         delineate --point 48.834 2.263 --rivers false --outlets false  # Watershed only
+
+        delineate --point 48.834 2.263 --downstream  # Also the flow path from the outlet to the sea
 
         # Single outlet with a variety of options
         delineate --point 48.863 2.314 --id alexandreIII --fill false --simplify --output-dir D:/Projects/watersheds --output-format geojson
@@ -136,7 +141,7 @@ def main(point, id, outlets_csv, data_dir, auto_download, high_res, output_dir,
             )
 
     # Run watershed delineation
-    success = _delineate_dataframe(outlets_df, config)
+    success = _delineate_dataframe(outlets_df, config, downstream=downstream)
     if not success:
         raise click.ClickException("No outputs written.")
     click.echo(f"Done. Output written to {output_path}/")
@@ -196,7 +201,7 @@ def delineator_download(basin, data_dir):
         )
 
 
-def _delineate_dataframe(outlets_df, config: DelineatorConfig) -> bool:
+def _delineate_dataframe(outlets_df, config: DelineatorConfig, downstream: bool = False) -> bool:
     """
     For the command line interface, delineates watersheds based on a
     dataframe of outlet points, derived from the user's CSV file or lat/lon point.
@@ -207,6 +212,11 @@ def _delineate_dataframe(outlets_df, config: DelineatorConfig) -> bool:
         DataFrame containing the outlet points. Must have columns "lat", "lon", and "id".
 
     config : DelineatorConfig
+
+    downstream : bool
+        Also trace the flow path downstream from each outlet (the snapped
+        outlet, in high-res mode), and write it as a "downstream" layer. If
+        the trace fails, the watershed is still written.
 
     Returns
     -------
@@ -222,8 +232,13 @@ def _delineate_dataframe(outlets_df, config: DelineatorConfig) -> bool:
         if watershed_gdf is None:
             logger.warning(f"No watershed found for point {id} ({lat}, {lon}).")
             continue
+        downstream_gdf = None
+        if downstream:
+            downstream_gdf = trace_downstream(*_downstream_start(watershed_gdf, lat, lon), config)
+            if downstream_gdf is None:
+                logger.warning(f"Could not trace the flow path downstream from point {id} ({lat}, {lon}).")
         try:
-            write_outputs(watershed_gdf, rivers_gdf, outlets_gdf, config, id=id)
+            write_outputs(watershed_gdf, rivers_gdf, outlets_gdf, config, id=id, downstream_gdf=downstream_gdf)
         except (OSError, RuntimeError) as e:
             # Most often an output file is open in another program (QGIS, ArcGIS),
             # which locks it on Windows. pyogrio raises PermissionError for that, and

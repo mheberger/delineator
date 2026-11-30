@@ -26,6 +26,7 @@ and [MERIT-Basins](https://www.reachhydro.org/home/params/merit-basins). Feature
 - [Dependencies and computational requirements](#dependencies-and-computational-requirements)
 - [Command line reference](#command-line-reference)
 - [Configuration reference](#configuration-reference)
+- [Downstream flow paths](#downstream-flow-paths)
 - [Data files](#data-files)
 - [Always review your results!](#always-review-your-results)
 - [Interactive local web app](#interactive-local-web-app)
@@ -129,6 +130,9 @@ watershed_gdf, rivers_gdf, outlets_gdf = delineate(63.938, -21.004)
 write_outputs(watershed_gdf, rivers_gdf, outlets_gdf, id="olfusa")
 ```
 
+To follow the water the other way, from a point down to the sea, see
+[Downstream flow paths](#downstream-flow-paths).
+
 
 ## Dependencies and computational requirements
 
@@ -229,6 +233,9 @@ delineate --point 63.938 -21.004
 # Exclude rivers and outlet points from the output
 delineate --point 63.938 -21.004 --rivers false --outlets false
 
+# Also trace the flow path from the outlet down to the sea
+delineate --point 63.938 -21.004 --downstream
+
 # Output different file formats
 delineate --point 63.938 -21.004 --output-format geojson
 delineate --point 63.938 -21.004 --output-format shp
@@ -260,7 +267,8 @@ Command line options for `delineate`:
 | `--fill [true\|false]`             | `true`           | Fill interior gaps or "donut holes" in the watershed.                                                        |
 | `--rivers [true\|false]`           | `true`           | Include the upstream river network in the output.                                                            |
 | `--outlets [true\|false]`          | `true`           | Include the requested and snapped outlet points in the output.                                               |
-| `--simplify`                       | off              | Simplify the geometry of the watershed and rivers.                                                           |
+| `--downstream [true\|false]`       | `false`          | Also trace the flow path from the outlet down to the sea or an inland sink. See [Downstream flow paths](#downstream-flow-paths). |
+| `--simplify`                       | off              | Simplify the geometry of the watershed, rivers and downstream path.                                         |
 | `--verbose`                        | off              | Show more information on the script's progress.                                                              |
 
 Other options in the [Configuration reference](#configuration-reference) below are
@@ -279,10 +287,11 @@ id,lat,lon,name
 ### Output files
 
 When `--output-format gpkg` (the default), all layers are written to a single file 
-(`watershed_<id>.gpkg`) with three layers: `watershed`, `rivers`, and `outlets`. 
+(`watershed_<id>.gpkg`) with three layers: `watershed`, `rivers`, and `outlets`,
+plus a fourth, `downstream`, with `--downstream`.
 
 For other formats like `shp`, each layer is written to a separate file, for example 
-`rivers.shp`, `outlets.shp`, and `watershed.shp`.
+`rivers.shp`, `outlets.shp`, `watershed.shp` and `downstream.shp`.
 
 ### Environment variables
 
@@ -295,7 +304,7 @@ There are three environment variables:
   they are needed
 
 Environment variables work with the command-line interface or with 
-the Python functions (`delineate()`, `downloader()`). Note that 
+the Python functions (`delineate()`, `trace_downstream()`, `downloader()`). Note that 
 command line arguments will override environment variables, as will 
  the `DelineatorConfig` object passed to `delineate()`.
 
@@ -504,6 +513,58 @@ effect and the outlet is used as given.
 ![Accumulation raster](docs/accum11_screenshot2.jpg)
 
 
+## Downstream flow paths
+
+`trace_downstream()` follows the water from a point down to the sea, or to the
+sink of an endorheic basin such as Lake Eyre:
+
+```python
+from delineator import trace_downstream, write_outputs
+
+# Note the order of latitude, longitude!
+path_gdf = trace_downstream(64.71072, -21.60337)
+
+print(path_gdf["dist_km"].iloc[-1])  # km from the point to the sea
+write_outputs(None, downstream_gdf=path_gdf, id="nordhura")
+```
+
+In high-res mode (the default), the path starts at the point itself. It
+follows the flow direction raster, one 3-arcsecond cell at a time, until it
+reaches a cell that drains 25 km² or more. MERIT-Basins draws a river reach
+wherever the drainage area reaches 25 km², so that cell is on a reach, and the
+path follows the river network from there. In low-res mode
+(`high_res=False`), it skips the raster and starts at the upstream end of the
+river reach in the point's unit catchment.
+
+The result is a GeoDataFrame with one LineString per segment, in flow order,
+each drawn in the direction of flow:
+
+| Column     | Description                                                                                                       |
+|------------|-------------------------------------------------------------------------------------------------------------------|
+| `type`     | `raster` for the segment traced on the flow direction raster (high-res mode only); `reach` for the river reaches. |
+| `comid`    | The unit catchment of the starting point for the raster segment; the reach's COMID for reaches.                  |
+| `lengthkm` | Length of the segment, in km. The first reach starts where the raster segment joins it, partway down.            |
+| `dist_km`  | Distance along the path from the start to the downstream end of the segment, in km.                               |
+| `uparea`   | Drainage area at the downstream end of the segment, in km².                                                       |
+| `sorder`   | Strahler stream order of the reach. Empty for the raster segment.                                                 |
+
+The options in `DelineatorConfig` that apply are `high_res`, `search_dist`,
+`simplify`, `simplify_tolerance`, `smooth`, `round_coordinates`, and those for
+the data files. A point just offshore starts at the nearest land cell within
+`search_dist`. Where the water reaches the sea before it reaches a river, as it
+does on many coastal slopes, the raster segment is the only row. Like
+`delineate()`, `trace_downstream()` logs a warning and returns `None` when it
+can't trace a path.
+
+From the command line, `--downstream` adds the path to the outputs of
+`delineate`. In the [web app](#interactive-local-web-app), turn on **Trace
+downstream path** under **Options**. Both start the path at the watershed's
+snapped outlet, so it carries on from where the watershed ends. (In low-res
+mode, which does no snapping, they start at the requested point.) If the
+point's own cell is on a river reach, as a snapped outlet's is, the path
+starts at that cell's center, on the reach.
+
+
 ## Data files
 
 The `delineator` package comes bundled with data for Iceland. Beyond this, 
@@ -606,6 +667,11 @@ Open your web browser and visit [http://localhost:5000](http://localhost:5000).
 
 The web app enables the [`cache`](#caching) option by default, so repeated 
 clicks along the same river are much faster than the first.
+
+To see where the water goes after it leaves the watershed, turn on **Trace
+downstream path** under **Options**. The map then also draws the
+[flow path](#downstream-flow-paths) from the outlet to the sea or an inland
+sink, and the info panel gives its length.
 
 If you want to save the geodata, click the little buttons at the bottom right 
 to save the geodata to a file as GeoJSON. 

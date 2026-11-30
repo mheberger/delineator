@@ -19,7 +19,7 @@ from importlib.resources import files
 
 from flask import Flask, Response, jsonify, request
 
-from delineator.core import delineate
+from delineator.core import delineate, trace_downstream, _downstream_start
 from delineator.settings import DelineatorConfig
 
 app = Flask(__name__)
@@ -122,11 +122,17 @@ def delineate_endpoint() -> Response:
 
     logger.info(f"Delineating watershed at lat={lat:.3f}, lng={lng:.3f}")
 
+    options = body.get("options") or {}
     config = _request_config()
     try:
-        _apply_web_options(config, body.get("options") or {})
+        _apply_web_options(config, options)
     except (ValueError, TypeError) as exc:
         return jsonify({"error": f"Invalid option: {exc}"}), 400
+
+    # Not a DelineatorConfig field: it asks for a second call, to trace_downstream()
+    downstream = options.get("downstream", False)
+    if not isinstance(downstream, bool):
+        return jsonify({"error": "Invalid option: downstream must be true or false."}), 400
 
     try:
         watershed_gdf, rivers_gdf, outlets_gdf = delineate(lat, lng, config=config)
@@ -142,15 +148,25 @@ def delineate_endpoint() -> Response:
             )
         }), 422
 
+    # The downstream path starts at the watershed's outlet, so the two join up
+    # on the map. A failed trace leaves "downstream" null, and the page says so.
+    downstream_gdf = None
+    if downstream:
+        try:
+            downstream_gdf = trace_downstream(*_downstream_start(watershed_gdf, lat, lng), config=config)
+        except Exception:
+            logger.error(traceback.format_exc())
+
     def gdf_to_geojson(gdf):
         if gdf is None:
             return None
         return json.loads(gdf.to_json())
 
     return jsonify({
-        "watershed": gdf_to_geojson(watershed_gdf),
-        "rivers":    gdf_to_geojson(rivers_gdf),
-        "outlets":   gdf_to_geojson(outlets_gdf),
+        "watershed":  gdf_to_geojson(watershed_gdf),
+        "rivers":     gdf_to_geojson(rivers_gdf),
+        "outlets":    gdf_to_geojson(outlets_gdf),
+        "downstream": gdf_to_geojson(downstream_gdf),
     })
 
 

@@ -16,8 +16,9 @@ from pathlib import Path
 from typing import Any
 import geopandas as gpd
 import shapely
-from shapely.ops import unary_union
-from shapely.geometry import Point
+from pyproj import Geod
+from shapely.ops import substring, unary_union
+from shapely.geometry import LineString, Point
 from shapely.geometry.base import BaseGeometry
 import sqlite3
 import warnings
@@ -32,8 +33,8 @@ from delineator.data import _find_data_file
 from delineator.util import _validate_outlet_coordinates, _close_holes, _get_polygon_area
 from delineator.spatial import _point_in_polygon_analysis
 from delineator.queries import get_upstream_comids, get_home_unit_catchment_geom_and_area, get_hiearchical_basins, \
-    get_upstream_geometries, get_rivers, get_upstream_area
-from delineator.merit_detailed import _split_catchment
+    get_upstream_geometries, get_rivers, get_upstream_area, get_downstream_reaches
+from delineator.merit_detailed import _split_catchment, _trace_flow_path
 from delineator.settings import DelineatorConfig
 from delineator.smoothing import _smooth_river_geometry, _smooth_watershed_geometry
 
@@ -126,6 +127,28 @@ def _get_upstream_union(basins_db_path: Path, home_unit_catchment: int, basins_d
     return union
 
 
+def _enable_verbose_logging(config: DelineatorConfig) -> None:
+    """Send the package's INFO messages to the console when ``config.verbose`` is True."""
+    if config.verbose:
+        pkg_logger = logging.getLogger("delineator")
+        pkg_logger.setLevel(logging.INFO)
+        if not pkg_logger.handlers:
+            handler = logging.StreamHandler()
+            handler.setFormatter(logging.Formatter("%(levelname)s: %(message)s"))
+            pkg_logger.addHandler(handler)
+
+
+def _find_megabasin(point: Point, config: DelineatorConfig) -> int | None:
+    """Return the ID of the megabasin containing *point* (within ``config.search_dist`` km), or None."""
+    with closing(sqlite3.connect(MEGABASINS_DB_FILE)) as megabasins_db_conn:
+        megabasin = _point_in_polygon_analysis(megabasins_db_conn, point, table='megabasins',
+                                               geom_col='geometry', id_col='basin',
+                                               search_dist_km=config.search_dist)
+    if megabasin not in VALID_MEGABASINS:
+        return None
+    return megabasin
+
+
 def delineate(lat: float, lng: float, config: DelineatorConfig | None = None) -> tuple[
     gpd.GeoDataFrame | None,  # watershed
     gpd.GeoDataFrame | None,  # rivers
@@ -180,13 +203,7 @@ def delineate(lat: float, lng: float, config: DelineatorConfig | None = None) ->
     if config is None:
         config = DelineatorConfig()
 
-    if config.verbose:
-        pkg_logger = logging.getLogger("delineator")
-        pkg_logger.setLevel(logging.INFO)
-        if not pkg_logger.handlers:
-            handler = logging.StreamHandler()
-            handler.setFormatter(logging.Formatter("%(levelname)s: %(message)s"))
-            pkg_logger.addHandler(handler)
+    _enable_verbose_logging(config)
 
     # Step 1: Validate the input coordinates (before opening any resources)
     try:
@@ -199,12 +216,9 @@ def delineate(lat: float, lng: float, config: DelineatorConfig | None = None) ->
 
     # Step 2: Determine the megabasin
     requested_outlet = Point(lng, lat)
-    with closing(sqlite3.connect(MEGABASINS_DB_FILE)) as megabasins_db_conn:
-        megabasin = _point_in_polygon_analysis(megabasins_db_conn, requested_outlet, table='megabasins',
-                                               geom_col='geometry', id_col='basin',
-                                               search_dist_km=config.search_dist)
+    megabasin = _find_megabasin(requested_outlet, config)
 
-    if megabasin is None or megabasin not in VALID_MEGABASINS:
+    if megabasin is None:
         logger.warning(
             "The requested outlet is not in any megabasin. Check that it is over land. Maybe you flipped the lat/lng?")
         return None, None, None
@@ -421,6 +435,220 @@ def delineate(lat: float, lng: float, config: DelineatorConfig | None = None) ->
             rivers_gdf['geometry'] = shapely.set_precision(rivers_gdf['geometry'], grid_size=grid_size)
         
     return watershed_gdf, rivers_gdf, outlets_gdf
+
+
+def trace_downstream(lat: float, lng: float, config: DelineatorConfig | None = None) -> gpd.GeoDataFrame | None:
+    """
+    Trace the flow path downstream from a point to the river mouth or inland sink.
+
+    In high-res mode (``config.high_res``, the default), the path starts at
+    the point itself and follows the flow direction raster, one 3-arcsecond
+    cell at a time, until it reaches a MERIT-Basins river reach. (If the
+    point's own cell is on a reach, the path starts at the cell's center.)
+    From there it follows the river network, reach by reach, to the sea or to
+    the sink of an endorheic basin. In low-res mode, it skips the raster and
+    starts at the upstream end of the river reach in the point's unit
+    catchment.
+
+    To continue a watershed from ``delineate`` downstream, start at its
+    snapped outlet: see ``_downstream_start``.
+
+    Parameters
+    ----------
+    lat, lng : float
+        Coordinates of the starting point in decimal degrees (EPSG:4326).
+        Note the order: latitude first.
+    config : DelineatorConfig, optional
+        Configuration object. If not provided, one is created with default
+        settings. The options that apply here are ``high_res``,
+        ``search_dist``, ``simplify``, ``simplify_tolerance``, ``smooth``,
+        ``round_coordinates`` and those for the data files. The object is
+        not modified.
+
+    Returns
+    -------
+    GeoDataFrame or None
+        The path as LineStrings in EPSG:4326, one row per segment, in flow
+        order. Each line is drawn in the direction of flow. The columns are:
+
+        - ``type``: ``"raster"`` for the segment traced on the flow direction
+          raster from the point to the river network (high-res mode only),
+          and ``"reach"`` for the MERIT-Basins river reaches. The first reach
+          starts where the raster segment joins it.
+        - ``comid``: for the raster segment, the unit catchment of the
+          starting point; for a reach, its COMID.
+        - ``lengthkm``: length of the segment, in km.
+        - ``dist_km``: distance along the path from the start to the
+          downstream end of the segment, in km. On the last row, it is the
+          length of the whole path.
+        - ``uparea``: drainage area at the downstream end of the segment,
+          in km².
+        - ``sorder``: Strahler stream order of the reach; empty (``<NA>``)
+          for the raster segment.
+
+        If the raster segment reaches the sea or an inland sink before any
+        river reach, as it does from most points in a coastal unit
+        catchment, it is the only row. None if the path could not be traced.
+
+    Notes
+    -----
+    Like ``delineate``, this function does not raise on failure. It logs a
+    warning and returns None (invalid coordinates, a point over the ocean,
+    missing data files).
+
+    Missing data files for the point's megabasin are downloaded on first use
+    unless ``config.auto_download`` is False.
+
+    Examples
+    --------
+    >>> from delineator import trace_downstream
+    >>> path = trace_downstream(64.71072, -21.60337)
+    >>> total_km = path["dist_km"].iloc[-1]
+    """
+    if config is None:
+        config = DelineatorConfig()
+
+    _enable_verbose_logging(config)
+
+    try:
+        lat, lng = _validate_outlet_coordinates(lat, lng)
+    except Exception as e:
+        logger.warning(f"ERROR: Invalid coordinates: {e}")
+        return None
+
+    print(f"Tracing the flow path downstream from: {lat}, {lng}")
+
+    start_point = Point(lng, lat)
+    megabasin = _find_megabasin(start_point, config)
+    if megabasin is None:
+        logger.warning(
+            "The point is not in any megabasin. Check that it is over land. Maybe you flipped the lat/lng?")
+        return None
+
+    basins_db_file = f'basins{megabasin}.db'
+    basins_db_path = _find_data_file(basins_db_file, config)
+    if basins_db_path is None:
+        logger.warning(f"Could not load unit catchment database: {basins_db_file}")
+        return None
+
+    with closing(sqlite3.connect(basins_db_path)) as basins_db_conn:
+        home_unit_catchment = _point_in_polygon_analysis(basins_db_conn, start_point, table='l0_basins',
+                                                         id_col='comid', search_dist_km=config.search_dist)
+        if home_unit_catchment is None:
+            logger.warning("The point is not in any unit catchment. Check that it is over land.")
+            return None
+
+        if config.high_res:
+            walk = _trace_flow_path(megabasin, lat, lng, config)
+            if walk is None:
+                return None
+            raster_coords, raster_uparea, on_reach = walk
+
+            # The raster path joins the reach of the unit catchment its last
+            # cell is in. Usually that is the home catchment. Catchment
+            # boundaries run along pixel edges, so a cell center is inside
+            # exactly one.
+            first_reach = None
+            if on_reach:
+                first_reach = _point_in_polygon_analysis(basins_db_conn, Point(raster_coords[-1]),
+                                                         table='l0_basins', id_col='comid',
+                                                         search_dist_km=None)
+                if first_reach is None:
+                    first_reach = home_unit_catchment
+        else:
+            raster_coords = None
+            first_reach = home_unit_catchment
+
+    geod = Geod(ellps="WGS84")
+
+    reach_records = []
+    if first_reach is not None:
+        reaches = get_downstream_reaches(first_reach, config)
+        if reaches is None:
+            if not config.high_res:
+                logger.warning("Coastal unit catchments have no river reach. Use high_res=True to "
+                               "trace the flow path from this point on the flow direction raster.")
+            return None
+        for reach in reaches.itertuples(index=False):
+            reach_records.append({
+                "type": "reach",
+                "comid": int(reach.comid),
+                "lengthkm": reach.lengthkm,
+                "uparea": reach.uparea,
+                "sorder": int(reach.sorder),
+                # The river database draws each reach from its downstream end
+                "geometry": shapely.reverse(reach.geometry),
+            })
+
+        if raster_coords is not None:
+            # Start the first reach where the raster path joins it. The join
+            # is on a cell center, normally a point on the reach line already,
+            # but extend the raster path to the line so the two always meet.
+            first_geom = reach_records[0]["geometry"]
+            join_point = Point(raster_coords[-1])
+            join_dist = first_geom.project(join_point)
+            joined_at = first_geom.interpolate(join_dist)
+            if joined_at.distance(join_point) > 1e-9:
+                raster_coords.append(joined_at.coords[0])
+            if first_geom.length - join_dist < 1e-9:
+                # It joins at the reach's downstream end; the path goes on from the next reach
+                reach_records.pop(0)
+            else:
+                trimmed = substring(first_geom, join_dist, first_geom.length)
+                reach_records[0]["geometry"] = trimmed
+                reach_records[0]["lengthkm"] = geod.geometry_length(trimmed) / 1000
+
+    records = []
+    if raster_coords is not None and len(raster_coords) > 1:
+        raster_line = LineString(raster_coords)
+        if raster_line.length > 0:
+            records.append({
+                "type": "raster",
+                "comid": int(home_unit_catchment),
+                "lengthkm": geod.geometry_length(raster_line) / 1000,
+                "uparea": raster_uparea,
+                "sorder": None,
+                "geometry": raster_line,
+            })
+    records.extend(reach_records)
+    if not records:
+        # The point is on the last cell of a river (its mouth, or the bottom
+        # of a sink), or just offshore of a cell that drains straight into the sea.
+        logger.warning("No flow path to trace from this point: the water there flows "
+                       "straight into the sea or an inland sink.")
+        return None
+
+    path_gdf = gpd.GeoDataFrame(records, crs='EPSG:4326')
+    path_gdf.insert(3, "dist_km", path_gdf["lengthkm"].cumsum().round(2))
+    path_gdf["lengthkm"] = path_gdf["lengthkm"].round(2)
+    path_gdf["uparea"] = path_gdf["uparea"].round(2)
+    path_gdf["sorder"] = path_gdf["sorder"].astype("Int64")
+
+    # The lengths above are measured before these steps change the lines
+    if config.simplify:
+        tolerance_deg = config.simplify_tolerance / KM_PER_DEGREE
+        path_gdf.geometry = path_gdf.geometry.simplify(tolerance=tolerance_deg, preserve_topology=True)
+    if config.smooth:
+        path_gdf.geometry = path_gdf.geometry.apply(_smooth_river_geometry)
+    if config.round_coordinates:
+        path_gdf['geometry'] = shapely.set_precision(path_gdf['geometry'], grid_size=10 ** -ROUNDING_DECIMALS)
+
+    return path_gdf
+
+
+def _downstream_start(watershed_gdf: gpd.GeoDataFrame, lat: float, lng: float) -> tuple[float, float]:
+    """
+    Return the (lat, lng) to trace downstream from, for a watershed from ``delineate``.
+
+    In high-res mode that is the snapped outlet, so the path picks up where
+    the watershed ends instead of crossing the hillside from the requested
+    point. Otherwise (low-res mode has no snapped outlet), it is the requested
+    point. ``outlet_lat``/``outlet_lng`` are rounded to 4 decimals, which keeps
+    them inside the snapped 3-arcsecond cell.
+    """
+    if "outlet_lat" in watershed_gdf.columns and "outlet_lng" in watershed_gdf.columns:
+        return float(watershed_gdf["outlet_lat"].iloc[0]), float(watershed_gdf["outlet_lng"].iloc[0])
+    return lat, lng
 
 
 def downloader(basin: int, data_dir: str | None = None) -> dict | None:

@@ -2,7 +2,7 @@ import geopandas as gpd
 import pytest
 from click.testing import CliRunner
 from pathlib import Path
-from shapely.geometry import Polygon
+from shapely.geometry import Point, Polygon
 
 import delineator.cli
 from delineator.cli import delineator_download, main, delineator_dir, serve_cli
@@ -456,6 +456,55 @@ def test_main_writes_rivers_and_outlets_by_default(tmp_path):
     ]
     assert not gpd.read_file(output_dir / "rivers_x.geojson").empty
     assert set(gpd.read_file(output_dir / "outlets_x.geojson")["type"]) == {"requested", "snapped"}
+
+
+def test_main_does_not_trace_downstream_by_default(fake_delineation, monkeypatch, tmp_path):
+    """Without --downstream, the command never calls trace_downstream()."""
+    def fail(*args, **kwargs):
+        raise AssertionError("trace_downstream was called")
+
+    monkeypatch.setattr(delineator.cli, "trace_downstream", fail)
+
+    result = CliRunner().invoke(main, ["--point", *ICELAND_POINT, "--output-dir", str(tmp_path)])
+
+    assert result.exit_code == 0
+
+
+def test_main_downstream_writes_the_downstream_path(tmp_path):
+    """
+    --downstream adds a downstream file, holding the flow path from the snapped outlet to the sea.
+
+    The snapped outlet is on the river, so the path is all river reaches,
+    starting at the outlet.
+    """
+    output_dir = tmp_path / "output"
+
+    result = CliRunner().invoke(main, [
+        "--point", *ICELAND_POINT, "--id", "x", "--downstream",
+        "--rivers", "false", "--outlets", "false",
+        "--output-dir", str(output_dir), "--output-format", "geojson",
+    ])
+
+    assert result.exit_code == 0
+    assert sorted(p.name for p in output_dir.iterdir()) == ["downstream_x.geojson", "watershed_x.geojson"]
+    watershed = gpd.read_file(output_dir / "watershed_x.geojson")
+    path = gpd.read_file(output_dir / "downstream_x.geojson")
+    outlet = Point(watershed["outlet_lng"].iloc[0], watershed["outlet_lat"].iloc[0])
+    assert set(path["type"]) == {"reach"}
+    assert Point(path.geometry.iloc[0].coords[0]).distance(outlet) < 1 / 1200  # within one cell
+    assert path["dist_km"].iloc[-1] > 20
+
+
+def test_main_writes_the_watershed_when_the_downstream_trace_fails(fake_delineation, monkeypatch, tmp_path):
+    """If trace_downstream() returns None, the watershed is still written and the command succeeds."""
+    written = {}
+    monkeypatch.setattr(delineator.cli, "trace_downstream", lambda *args: None)
+    monkeypatch.setattr(delineator.cli, "write_outputs", lambda *args, **kwargs: written.update(kwargs))
+
+    result = CliRunner().invoke(main, ["--point", *ICELAND_POINT, "--output-dir", str(tmp_path), "--downstream"])
+
+    assert result.exit_code == 0
+    assert written["downstream_gdf"] is None
 
 
 # ── delineator_serve ─────────────────────────────

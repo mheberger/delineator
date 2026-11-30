@@ -8,15 +8,53 @@ import numpy as np
 import rasterio
 from numpy import floor, ceil
 from pysheds.grid import Grid
-from shapely.geometry import Polygon, MultiPolygon, shape
+from rasterio.windows import Window
+from shapely.geometry import Point, Polygon, MultiPolygon, shape
 from shapely import wkb
 
-from delineator.constants import DIRMAP, EARTH_RADIUS_KM, MERIT_REACH_THRESHOLD_KM2
+from delineator.constants import DIRMAP, EARTH_RADIUS_KM, MERIT_REACH_THRESHOLD_KM2, FDIR_NODATA
 from delineator.data import _find_data_file
 from delineator.settings import DelineatorConfig
+from delineator.spatial import _search_box_degrees
 from delineator.util import pixel_area
 
 logger = logging.getLogger(__name__)
+
+# Row and column steps to the next cell for each D8 code, in DIRMAP order:
+# N, NE, E, SE, S, SW, W, NW. Rows count down from the north.
+_D8_STEPS = dict(zip(DIRMAP, ((-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1))))
+
+# _trace_flow_path reads the rasters in windows reaching this many pixels past
+# the current cell on each side: about nine of the 256 x 256 tiles.
+_WALK_MARGIN_PX = 256
+
+
+def _nearest_cell(mask: np.ndarray, affine, lat: float, lng: float) -> tuple[float, float, float] | None:
+    """
+    Find the True cell in *mask* nearest to (lat, lng) by geodesic distance.
+
+    Returns ``(lat, lng, dist_km)``, the center of that cell and its haversine
+    distance from the point, or None if *mask* has no True cells. Cell centers
+    are ``affine * (col + 0.5, row + 0.5)``.
+    """
+    rows, cols = np.nonzero(mask)
+    if rows.size == 0:
+        return None
+
+    # Cell centers for the distance calculation
+    x_ctr = affine.c + (cols + 0.5) * affine.a
+    y_ctr = affine.f + (rows + 0.5) * affine.e
+
+    # Haversine distance from the point to every candidate cell
+    phi1 = np.deg2rad(lat)
+    phi2 = np.deg2rad(y_ctr)
+    dphi = phi2 - phi1
+    dlam = np.deg2rad(x_ctr - lng)
+    h = np.sin(dphi / 2.0) ** 2 + np.cos(phi1) * np.cos(phi2) * np.sin(dlam / 2.0) ** 2
+    dist_km = 2.0 * EARTH_RADIUS_KM * np.arcsin(np.sqrt(h))
+
+    i = int(np.argmin(dist_km))
+    return float(y_ctr[i]), float(x_ctr[i]), float(dist_km[i])
 
 
 def _snap_to_stream(streams: np.ndarray, affine, lat: float, lng: float,
@@ -56,26 +94,13 @@ def _snap_to_stream(streams: np.ndarray, affine, lat: float, lng: float,
     grid.catchment() should use snap='center', which resolves a cell-center
     coordinate to its cell unambiguously.
     """
-    rows, cols = np.nonzero(streams)
-    if rows.size == 0:
+    # Unit catchments are small, so this measures at most a few thousand cells.
+    nearest = _nearest_cell(streams, affine, lat, lng)
+    if nearest is None:
         logger.warning("No stream cells above the accumulation threshold in the unit catchment.")
         return None, None, None
 
-    # Cell centers for the distance calculation
-    x_ctr = affine.c + (cols + 0.5) * affine.a
-    y_ctr = affine.f + (rows + 0.5) * affine.e
-
-    # Haversine distance from the pour point to every candidate cell.
-    # Unit catchments are small, so this is at most a few thousand cells.
-    phi1 = np.deg2rad(lat)
-    phi2 = np.deg2rad(y_ctr)
-    dphi = phi2 - phi1
-    dlam = np.deg2rad(x_ctr - lng)
-    h = np.sin(dphi / 2.0) ** 2 + np.cos(phi1) * np.cos(phi2) * np.sin(dlam / 2.0) ** 2
-    dist_km = 2.0 * EARTH_RADIUS_KM * np.arcsin(np.sqrt(h))
-
-    i = int(np.argmin(dist_km))
-    d = float(dist_km[i])
+    lat_snap, lng_snap, d = nearest
     if d > max_dist_km:
         logger.warning(
             f"Nearest stream cell is {d:.2f} km from the pour point, "
@@ -83,8 +108,7 @@ def _snap_to_stream(streams: np.ndarray, affine, lat: float, lng: float,
         )
         return None, None, None
 
-    # Return the cell center (we already computed centers for the distances)
-    return float(y_ctr[i]), float(x_ctr[i]), d
+    return lat_snap, lng_snap, d
 
 # Suppress a harmless warning from rasterio:
 # "DeprecationWarning: 'Memory' driver is deprecated since GDAL 3.11. Use 'MEM' onwards. Further messages of this type will be suppressed."
@@ -359,3 +383,143 @@ def _split_catchment(basin: int, lat: float, lng: float, catchment_poly: Polygon
     # source raster, snapped coordinates are true cell centers, and the
     # polygonized boundary vertices fall on true pixel edges.
     return multi, lat_snap, lng_snap, on_mainstem
+
+
+class _RasterWindow:
+    """The flow direction and accumulation rasters, read over one window."""
+
+    def __init__(self, fdir_src, acc_src, row: int, col: int, margin: int):
+        self.row0 = max(row - margin, 0)
+        self.col0 = max(col - margin, 0)
+        row1 = min(row + margin + 1, fdir_src.height)
+        col1 = min(col + margin + 1, fdir_src.width)
+        window = Window(self.col0, self.row0, col1 - self.col0, row1 - self.row0)
+        self.transform = fdir_src.window_transform(window)
+        self.fdir = fdir_src.read(1, window=window)
+        self.acc = acc_src.read(1, window=window)
+
+    def contains(self, row: int, col: int) -> bool:
+        """True if source cell (row, col) is inside this window."""
+        nrows, ncols = self.fdir.shape
+        return 0 <= row - self.row0 < nrows and 0 <= col - self.col0 < ncols
+
+
+def _trace_flow_path(basin: int, lat: float, lng: float, config: DelineatorConfig) -> \
+        tuple[list[tuple[float, float]], float, bool] | None:
+    """
+    Follow the flow direction raster downstream from a point, one cell at a
+    time, until the path reaches a river reach, a river mouth, or an inland sink.
+
+    MERIT-Basins draws a river reach wherever the drainage area reaches
+    MERIT_REACH_THRESHOLD_KM2 (25 km²), so the walk stops at the first cell
+    that drains at least that much: that cell is on a reach, and the river
+    network carries the path on from there (see core.trace_downstream). The
+    reach vertices lie on raster cell centers, so the two meet exactly.
+
+    The rasters are read in windows around the current cell, so a long path
+    costs a few small reads, never the whole raster.
+
+    Parameters
+    ----------
+    basin : int
+        Megabasin ID, which selects the raster files.
+    lat, lng : float
+        The starting point, in decimal degrees.
+    config : DelineatorConfig
+        Used to locate the rasters, and for ``search_dist``.
+
+    Returns
+    -------
+    coords : list of (lng, lat)
+        The path: the point itself, then the center of each cell the flow
+        passes through. If the point's own cell is on a river reach, the path
+        is just that cell's center. If the point is on a no-data cell (for
+        example, just offshore), the path starts instead at the center of the
+        nearest land cell within ``config.search_dist`` km.
+    uparea_km2 : float
+        Drainage area of the last cell, in km².
+    on_reach : bool
+        True if the path ended on a river reach. False if it ended first at a
+        river mouth, an inland sink, or the edge of the data.
+
+    Returns None if a raster is unavailable, if no land cell is within
+    ``config.search_dist`` km of the point, or if the flow directions loop.
+    """
+    fdir_path = _find_data_file(f"flowdir{basin}.tif", config)
+    accum_path = _find_data_file(f"accum{basin}.tif", config)
+    if fdir_path is None or accum_path is None:
+        logger.warning(f"Could not load the flow direction and accumulation rasters for megabasin {basin}.")
+        return None
+
+    with rasterio.open(fdir_path) as fdir_src, rasterio.open(accum_path) as acc_src:
+        T = fdir_src.transform
+        n_rows, n_cols = fdir_src.height, fdir_src.width
+        pixel_h, pixel_w = abs(T.e), abs(T.a)
+
+        def cell_of(y: float, x: float) -> tuple[int, int]:
+            return int(floor((y - T.f) / T.e)), int(floor((x - T.c) / T.a))
+
+        row, col = cell_of(lat, lng)
+        if not (0 <= row < n_rows and 0 <= col < n_cols):
+            logger.warning(f"The point {lat}, {lng} is outside the rasters for megabasin {basin}.")
+            return None
+
+        # The first window must reach search_dist km from the point, in case
+        # the point is offshore and we look for the nearest land cell.
+        dx, dy = _search_box_degrees(Point(lng, lat), config.search_dist)
+        margin = max(_WALK_MARGIN_PX, int(ceil(max(dx / pixel_w, dy / pixel_h))) + 1)
+        win = _RasterWindow(fdir_src, acc_src, row, col, margin)
+
+        coords = [(lng, lat)]
+        if win.fdir[row - win.row0, col - win.col0] == FDIR_NODATA:
+            nearest = _nearest_cell(win.fdir != FDIR_NODATA, win.transform, lat, lng)
+            if nearest is None or nearest[2] > config.search_dist:
+                logger.warning(
+                    f"No land in the flow direction raster within search_dist = "
+                    f"{config.search_dist} km of the point {lat}, {lng}."
+                )
+                return None
+            lat_land, lng_land, dist_km = nearest
+            logger.info(f"The point is off the land; starting the flow path at the "
+                        f"nearest land cell, {dist_km:.3f} km away.")
+            row, col = cell_of(lat_land, lng_land)
+            coords = []
+
+        visited = set()
+        uparea_km2 = 0.0
+        while True:
+            if not win.contains(row, col):
+                win = _RasterWindow(fdir_src, acc_src, row, col, _WALK_MARGIN_PX)
+            r, c = row - win.row0, col - win.col0
+            fdir = int(win.fdir[r, c])
+
+            # The flow left the land without a river mouth code; end on the last land cell
+            if fdir == FDIR_NODATA:
+                return coords, uparea_km2, False
+
+            if (row, col) in visited:
+                logger.warning(f"The flow directions loop at row {row}, column {col} of flowdir{basin}.tif.")
+                return None
+            visited.add((row, col))
+
+            x = T.c + (col + 0.5) * T.a
+            y = T.f + (row + 0.5) * T.e
+            coords.append((x, y))
+
+            # The accumulation raster counts upstream pixels; see _is_on_mainstem
+            uparea_km2 = float(win.acc[r, c]) * float(pixel_area(y, pixel_h, pixel_w))
+            if uparea_km2 >= MERIT_REACH_THRESHOLD_KM2:
+                # The point's own cell is on the reach: start at the cell
+                # center, on the reach, rather than with a stub from the point
+                if len(visited) == 1:
+                    coords = coords[-1:]
+                return coords, uparea_km2, True
+
+            step = _D8_STEPS.get(fdir)
+            if step is None:
+                # A river mouth or an inland sink: the flow ends here
+                return coords, uparea_km2, False
+
+            row, col = row + step[0], col + step[1]
+            if not (0 <= row < n_rows and 0 <= col < n_cols):
+                return coords, uparea_km2, False
