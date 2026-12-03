@@ -521,6 +521,15 @@ warning that says how large it is. The watershed is then smaller than the
 threshold, and it never has rivers, because coastal unit catchments have no
 river reach.
 
+**Inland sinks.** Where two or more rivers end in the same inland sink, such as
+a dry lake in the Great Basin, MERIT-Basins has no unit catchment for the sink
+itself and the slopes that drain straight into it. Since data version v4,
+delineator adds one, a *sink* unit catchment, and the rivers that end in the
+sink drain into it. An outlet in it snaps to the sink, and its watershed
+includes every river that ends there. With `snapping=False` or a lower
+`stream_threshold_km2`, an outlet on its slopes gets only the small area
+above it.
+
 ![Accumulation raster](docs/accum11_screenshot2.jpg)
 
 

@@ -55,6 +55,19 @@ Then append the coastal catchments (the "coastal hillslopes") to `l0_basins`
 with `append_coastal_catchments.py`. They drain straight to the sea, so they
 are not part of Levels 1 to 4, and they have no river reach.
 
+Finally, fill the gaps at inland sinks. Where two or more reaches end in the
+same inland sink, MERIT-Basins has no unit catchment for the sink cell and the
+slopes that drain straight into it. `find_catchment_gaps.py` finds every land
+pixel that no unit catchment covers, follows the flow directions to see where
+each drains, and writes the groups to a GeoPackage for review in QGIS. Almost
+all of it is slivers of a few pixels along catchment and megabasin edges; the
+groups that matter end in an inland sink with reaches flowing in.
+`append_sink_catchments.py` adds each of those to `l0_basins` as a *sink
+catchment* (COMID `NN8xxxxx`, `nextdown` 0) and points the catchments of the
+reaches that end in the sink at it. Sink catchments are not part of Levels 1
+to 4 either. This must run after the coastal catchments are appended, so that
+the coastal hillslopes don't show up as gaps.
+
 5. Load the rivers to a spatialite database with `make_sqlite_rivers.py`
 
 6. Load the megabasins to a spatialite database with `make_megabasins_db.py`,

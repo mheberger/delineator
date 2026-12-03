@@ -185,7 +185,7 @@ def _is_on_mainstem(grid: Grid, acc, lat: float, lng: float) -> bool:
 
 
 def _split_catchment(basin: int, lat: float, lng: float, catchment_poly: Polygon | MultiPolygon,
-                     config: DelineatorConfig, coastal: bool = False) -> \
+                     config: DelineatorConfig, no_reach: bool = False) -> \
         tuple[Polygon | MultiPolygon | None, float | None, float | None, bool | None]:
     """
     Performs the detailed pixel-scale raster-based delineation for a watershed.
@@ -207,12 +207,14 @@ def _split_catchment(basin: int, lat: float, lng: float, catchment_poly: Polygon
         a Shapely polygon; we'll use it to clip the flow accumulation raster to get an accurate snap
     config : DelineatorConfig
         a DelineatorConfig dataclass object
-    coastal : bool
-        True if the unit catchment is a coastal one (see
-        queries._is_coastal_catchment). No stream in a coastal catchment drains
-        the default stream threshold, so if snapping finds no stream cell
-        within ``config.search_dist``, the outlet snaps instead to the cell
-        that drains the most within that distance.
+    no_reach : bool
+        True if the unit catchment has no river reach and nothing drains into
+        it: a coastal unit catchment (see queries._is_coastal_catchment), or a
+        sink catchment that no reach flows into (queries._is_sink_catchment).
+        No stream in such a catchment drains the default stream threshold, so
+        if snapping finds no stream cell within ``config.search_dist``, the
+        outlet snaps instead to the cell that drains the most within that
+        distance.
 
     Returns
     -------
@@ -355,11 +357,12 @@ def _split_catchment(basin: int, lat: float, lng: float, catchment_poly: Polygon
         streams = acc > numpixels
         max_dist_km = config.search_dist
 
-        if coastal:
-            # A coastal catchment drains to the sea along streams smaller than
-            # the MERIT-Basins reach threshold, so at the default threshold it
-            # has no stream cells at all. If none is within reach, snap to the
-            # cell that drains the most instead.
+        if no_reach:
+            # A coastal catchment drains to the sea, and a sink catchment with
+            # no reach flowing in drains to its sink, along streams smaller
+            # than the MERIT-Basins reach threshold, so at the default
+            # threshold it has no stream cells at all. If none is within
+            # reach, snap to the cell that drains the most instead.
             nearest = _nearest_cell(streams, acc.affine, lat, lng)
             if nearest is not None and nearest[2] <= max_dist_km:
                 logger.info(f"Snapped pour point moved {nearest[2]:.3f} km.")
@@ -367,11 +370,11 @@ def _split_catchment(basin: int, lat: float, lng: float, catchment_poly: Polygon
             largest = _largest_drainage_cell(acc, acc.affine, lat, lng, max_dist_km)
             if largest is None:
                 logger.warning(f"No cells with flow data within {max_dist_km:.4g} km of the outlet "
-                               f"in its coastal unit catchment.")
+                               f"in its unit catchment, which has no river reach.")
                 return None, None
             lat_snap, lng_snap, snap_dist_km, upstream_px = largest
             logger.warning(
-                f"The outlet is in a coastal unit catchment, where no stream drains "
+                f"The outlet is in a coastal unit catchment or a small closed basin, where no stream drains "
                 f"stream_threshold_km2 = {threshold_km2:.4g} km2 within {max_dist_km:.4g} km. "
                 f"Snapped instead to the cell with the largest drainage area within that distance: "
                 f"{upstream_px * cell_area_km2:.3g} km2, {snap_dist_km:.3f} km away."

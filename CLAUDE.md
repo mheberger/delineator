@@ -88,10 +88,27 @@ listed in `constants.VALID_MEGABASINS`. Each megabasin needs four data files:
   9 as the third digit, `queries._is_coastal_catchment`; 67,901 in all, none in 49). They
   have `nextdown` 0, no river reach, no upstream catchments, and no place in
   `catchment_hierarchy`/L1–L4. No cell in them drains 25 km², so `_split_catchment(...,
-  coastal=True)` snaps to the cell with the most drainage within `search_dist` when no
+  no_reach=True)` snaps to the cell with the most drainage within `search_dist` when no
   stream cell is in reach. `megabasins.db`'s outlines were extended to cover them
   (`data_mgmt/4_megabasins/extend_megabasins_with_coastal.py`), and the raster masks
   include them.
+- Since v4, `l0_basins` also holds **sink catchments** (COMIDs with 8 as the third digit,
+  `queries._is_sink_catchment`), filling the gaps MERIT-Basins leaves at inland sinks.
+  Where two or more reaches end in one sink (cell 255), MERIT-Basins has no catchment for
+  the sink cell and the slopes draining straight into it; a few small closed basins with no
+  reach at all are gaps too. Each sink catchment has `nextdown` 0, and the catchments of the
+  reaches ending in its sink were re-pointed at it (their `nextdown` was 0), so it is the
+  outlet of the whole endorheic basin. It has no river reach, no rivers DB record, and no
+  place in `catchment_hierarchy`/L1–L4 (it is never upstream of anything). Its only cell
+  draining ≥ 25 km² is the sink, so snapping lands there; `get_rivers` counts stream orders
+  from the largest inflowing reach, `get_upstream_area` sums the inflows' `uparea`, and
+  `trace_downstream` ends at the sink. One with no inflow gets `_split_catchment(...,
+  no_reach=True)`, like a coastal one. Built by `data_mgmt/2_catchments/find_catchment_gaps.py`
+  (review GeoPackage) and `append_sink_catchments.py` (4,898 in 42 megabasins, 16 of them
+  closed basins; 10,060 catchments re-pointed; `--revert` undoes it). They lie inside the
+  megabasin outlines, so the raster masks already cover them. The one exception was a gap
+  in Jamaica (76800003) that the old outline had a hole over; megabasin 76's rasters were
+  re-masked with the hand-edited outline and its sink catchments rebuilt (see the script's notes).
 - The bundled `megabasins.db` was then edited by hand (December 2026): no holes, almost
   no overlap between neighbours (2.2 km² in all, 2.0 of it between 15 and 17), and no piece
   of megabasin 15 in the Mali enclave that basins14.db covers. Re-running the script above doesn't reproduce it. It was saved

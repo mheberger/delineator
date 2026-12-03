@@ -33,7 +33,8 @@ from delineator.data import _find_data_file
 from delineator.util import _validate_outlet_coordinates, _close_holes, _get_polygon_area
 from delineator.spatial import _point_in_polygon_analysis
 from delineator.queries import get_upstream_comids, get_home_unit_catchment_geom_and_area, get_hiearchical_basins, \
-    get_upstream_geometries, get_rivers, get_upstream_area, get_downstream_reaches, _is_coastal_catchment
+    get_upstream_geometries, get_rivers, get_upstream_area, get_downstream_reaches, _is_coastal_catchment, \
+    _is_sink_catchment
 from delineator.merit_detailed import _split_catchment, _trace_flow_path
 from delineator.settings import DelineatorConfig
 from delineator.smoothing import _smooth_river_geometry, _smooth_watershed_geometry
@@ -119,7 +120,8 @@ def _get_upstream_union(basins_db_path: Path, home_unit_catchment: int, basins_d
             return cached
 
     upstream_polygons = get_upstream_geometries(basins_db_path, basins_dict)
-    union = unary_union(upstream_polygons)
+    union = unary_union(upstream_polygons)  # ← This is the slowest operation in the pipeline
+    # and the one that we have tried to optimize with the "heirarchical nested aggregation" of catchments into 4 levels
 
     if use_cache:
         _cache_put(key, union)
@@ -253,8 +255,11 @@ def delineate(lat: float, lng: float, config: DelineatorConfig | None = None) ->
         is_singleton = len(upstream_unit_catchments) == 1
 
     # A coastal unit catchment drains straight to the sea. Nothing flows into
-    # it, and the rivers database has no record of it.
+    # it, and the rivers database has no record of it. A sink catchment that
+    # no reach ends in, a small closed basin, likewise has no reach of its own
+    # and nothing flowing in.
     is_coastal = _is_coastal_catchment(home_unit_catchment)
+    no_reach = is_coastal or (_is_sink_catchment(home_unit_catchment) and is_singleton)
 
     # Get the upstream area of the home unit catchment based on the rivers database
     upstream_area = None if is_coastal else get_upstream_area(int(home_unit_catchment), config)
@@ -268,7 +273,7 @@ def delineate(lat: float, lng: float, config: DelineatorConfig | None = None) ->
         # Also reports whether the outlet is on the home catchment's river reach. If it is not (it is on a
         # small tributary within the home catchment), none of the upstream unit catchments drain to it.
         split_catchment_polygon, lat_snapped, lon_snapped, on_mainstem = _split_catchment(
-            megabasin, lat, lng, home_unit_catchment_polygon, config, coastal=is_coastal)
+            megabasin, lat, lng, home_unit_catchment_polygon, config, no_reach=no_reach)
         if split_catchment_polygon is None:
             return None, None, None
 
@@ -556,9 +561,15 @@ def trace_downstream(lat: float, lng: float, config: DelineatorConfig | None = N
                                                          search_dist_km=None)
                 if first_reach is None:
                     first_reach = home_unit_catchment
+                if _is_sink_catchment(first_reach):
+                    # The raster path has reached the inland sink where the
+                    # reaches end. A sink catchment has no reach of its own,
+                    # so the path ends here.
+                    first_reach = None
         else:
-            if _is_coastal_catchment(home_unit_catchment):
-                logger.warning("Coastal unit catchments have no river reach. Use high_res=True to "
+            if _is_coastal_catchment(home_unit_catchment) or _is_sink_catchment(home_unit_catchment):
+                kind = "Coastal" if _is_coastal_catchment(home_unit_catchment) else "Sink"
+                logger.warning(f"{kind} unit catchments have no river reach. Use high_res=True to "
                                "trace the flow path from this point on the flow direction raster.")
                 return None
             raster_coords = None

@@ -31,6 +31,26 @@ def _is_coastal_catchment(comid: int) -> bool:
     return str(comid)[2] == '9'
 
 
+def _is_sink_catchment(comid: int) -> bool:
+    """
+    Whether a unit catchment is one of the sink catchments added in data v4.
+
+    Where two or more river reaches end in the same inland sink, MERIT-Basins
+    has no unit catchment for the sink cell and the slopes that drain straight
+    into it, so that land was a gap between the unit catchments. The same
+    goes for a few small closed basins that drain less than the 25 km² reach
+    threshold to their sink, with no reach at all. Since data v4,
+    ``l0_basins`` holds a unit catchment for each such gap
+    (``data_mgmt/2_catchments/append_sink_catchments.py``). Its ``nextdown``
+    is 0, and the unit catchments of the reaches that end in the sink, if
+    any, drain into it, so it is the outlet of the whole endorheic basin. It
+    has no river reach of its own and no place in ``catchment_hierarchy``.
+    Its COMID has an 8 as the third digit, e.g. 77800123; no other unit
+    catchment's COMID does.
+    """
+    return str(comid)[2] == '8'
+
+
 def get_upstream_comids(conn: sqlite3.Connection, home_unit_catchment: int) -> list:
     """
     Get the COMIDs of every unit catchment upstream of the home unit catchment.
@@ -397,6 +417,9 @@ def get_upstream_area(home_unit_catchment: int, config: DelineatorConfig) -> flo
     if len(str(home_unit_catchment)) < 7:
         return 0
 
+    if _is_sink_catchment(home_unit_catchment):
+        return _get_sink_catchment_upstream_area(home_unit_catchment, config)
+
     megabasin = str(home_unit_catchment)[0:2]
     rivers_db_file = f"rivers{megabasin}.db"
     rivers_db_path = _find_data_file(rivers_db_file, config)
@@ -419,6 +442,50 @@ def get_upstream_area(home_unit_catchment: int, config: DelineatorConfig) -> flo
         )
         return None
     return row[0]
+
+
+def _get_sink_catchment_upstream_area(comid: int, config: DelineatorConfig) -> float | None:
+    """
+    Get the total drainage area at the outlet of a sink catchment.
+
+    A sink catchment (see ``_is_sink_catchment``) has no record in the river
+    database. Its upstream area is its own area plus the upstream area of
+    every reach that ends in it, the reaches of the unit catchments whose
+    ``nextdown`` is ``comid``. If no reach ends in it, that is its own area.
+
+    Returns
+    -------
+    float or None
+        The upstream area, in km², or None if a database is unavailable or
+        lacks a record.
+    """
+    megabasin = str(comid)[0:2]
+    basins_db_path = _find_data_file(f"basins{megabasin}.db", config)
+    rivers_db_path = _find_data_file(f"rivers{megabasin}.db", config)
+    if basins_db_path is None or rivers_db_path is None:
+        # _find_data_file has already logged a warning
+        return None
+
+    with closing(sqlite3.connect(basins_db_path)) as conn:
+        row = conn.execute("SELECT area_km2 FROM l0_basins WHERE comid = ?", (comid,)).fetchone()
+        inflows = [r[0] for r in conn.execute("SELECT comid FROM l0_basins WHERE nextdown = ?", (comid,))]
+    if row is None:
+        logger.warning(f"Sink catchment {comid} is not in basins{megabasin}.db; "
+                       f"upstream area is unknown.")
+        return None
+    if not inflows:
+        # A small closed basin that no reach ends in
+        return row[0]
+
+    placeholders = ", ".join("?" * len(inflows))
+    with closing(sqlite3.connect(rivers_db_path)) as conn:
+        upareas = [r[0] for r in conn.execute(
+            f"SELECT uparea FROM rivers WHERE comid IN ({placeholders})", inflows)]
+    if len(upareas) != len(inflows):
+        logger.warning(f"Not every reach that ends in sink catchment {comid} is in "
+                       f"rivers{megabasin}.db; upstream area is unknown.")
+        return None
+    return row[0] + sum(upareas)
 
 
 def get_upstream_geometries(db_path: str, basins_dict: dict) -> list:
@@ -506,6 +573,15 @@ def get_rivers(upstream_catchment_list: list,
     if _is_coastal_catchment(home_unit_catchment):
         return None
 
+    # A sink catchment has no river reach either, but the reaches that end in
+    # its sink drain into it. Count the stream orders down from the largest
+    # of them, and leave the reaches unclipped: none of them is the home's.
+    home_has_reach = not _is_sink_catchment(home_unit_catchment)
+    if not home_has_reach:
+        if len(upstream_catchment_list) == 1:
+            return None
+        split_catchment_polygon = None
+
     megabasin = str(upstream_catchment_list[0])[0:2]
     rivers_db_file = f"rivers{megabasin}.db"
     rivers_db_path = _find_data_file(rivers_db_file, config)
@@ -517,13 +593,15 @@ def get_rivers(upstream_catchment_list: list,
         sql = f"SELECT * FROM rivers WHERE comid = {upstream_catchment_list[0]}"
     else:
         placeholders = ", ".join([str(i) for i in upstream_catchment_list])
+        if home_has_reach:
+            outlet_order = f"SELECT sorder FROM rivers WHERE comid = {upstream_catchment_list[0]}"
+        else:
+            outlet_order = f"SELECT MAX(sorder) FROM rivers WHERE comid IN ({placeholders})"
         sql = f"""
             SELECT *
             FROM rivers
             WHERE comid IN ({placeholders})  -- your list of comids
-              AND sorder > (
-                  SELECT sorder FROM rivers WHERE comid = {upstream_catchment_list[0]}
-              ) - {config.num_stream_orders}
+              AND sorder > ({outlet_order}) - {config.num_stream_orders}
         """
 
     rivers_gdf = gpd.read_file(rivers_db_path, sql=sql)
