@@ -81,15 +81,17 @@ def _get_rtree_table(
     """
     Return the R*Tree virtual-table name for (table, geom_col), or None.
 
-    SpatiaLite names it idx_{table}_{geom_col}.  Confirms existence in
-    sqlite_master before returning.
+    SpatiaLite names it idx_{table}_{geom_col}, keeping the case of the
+    column's name, and a file saved from QGIS or GDAL names the column
+    GEOMETRY. SQLite ignores case in table names, but a comparison of strings
+    doesn't, so the name is matched without case. Returns the name as stored
+    in sqlite_master, or None if there is no such table.
     """
-    candidate = f"idx_{table}_{geom_col}"
     row = conn.execute(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
-        (candidate,),
+        "SELECT name FROM sqlite_master WHERE type='table' AND name=? COLLATE NOCASE",
+        (f"idx_{table}_{geom_col}",),
     ).fetchone()
-    return candidate if row else None
+    return row[0] if row else None
 
 
 def _query_rtree(

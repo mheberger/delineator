@@ -449,16 +449,17 @@ may show a small value such as 0.1 km² instead of exactly 0.
 - **Finding the outlet's catchment.** If the outlet point falls just offshore,
   in an estuary, or in a gap between unit catchments, the script uses the
   nearest catchment within `search_dist`. A larger value (up to the 50 km
-  maximum) may help for coastal outlets.
+  maximum) may help for outlets offshore.
 - **Snapping the outlet to a stream.** With `snapping=True` (the default), the
   outlet moves to the nearest stream cell (see [Snapping](#snapping)), but no
   farther than `search_dist`. If the nearest stream cell is farther away,
-  `delineate()` returns `None` with a warning that gives the distance. Only
-  stream cells inside the outlet's unit catchment are considered, so the
-  outlet never snaps into a neighboring catchment.
+  `delineate()` returns `None` with a warning that gives the distance. (In a
+  coastal unit catchment, it snaps to the cell with the largest drainage area
+  within `search_dist` instead.) Only cells inside the outlet's unit catchment
+  are considered, so the outlet never snaps into a neighboring catchment.
 
 Because one setting controls both searches, raising it to find a catchment for
-a coastal outlet also lets outlets snap farther from where you placed them.
+an offshore outlet also lets outlets snap farther from where you placed them.
 Lowering it keeps snapped outlets close to the original point, but outlets far
 from any stream will then fail.
 
@@ -509,6 +510,16 @@ outlet drains more than the threshold, the outlet can't be snapped, and
 catchments when the threshold is set above 25 km², the size at which 
 MERIT-Basins starts a river reach. With `snapping=False`, the threshold has no 
 effect and the outlet is used as given.
+
+**Coastal outlets** are the exception. Between the river catchments and the
+sea, MERIT-Basins has *coastal* unit catchments: strips of coast, and small
+islands, that drain straight to the sea along streams smaller than 25 km². No
+cell in them reaches the default threshold. So in a coastal unit catchment, if
+no stream cell is within `search_dist`, the outlet snaps instead to the cell
+with the largest drainage area within `search_dist`, and `delineate()` logs a
+warning that says how large it is. The watershed is then smaller than the
+threshold, and it never has rivers, because coastal unit catchments have no
+river reach.
 
 ![Accumulation raster](docs/accum11_screenshot2.jpg)
 

@@ -33,7 +33,7 @@ from delineator.data import _find_data_file
 from delineator.util import _validate_outlet_coordinates, _close_holes, _get_polygon_area
 from delineator.spatial import _point_in_polygon_analysis
 from delineator.queries import get_upstream_comids, get_home_unit_catchment_geom_and_area, get_hiearchical_basins, \
-    get_upstream_geometries, get_rivers, get_upstream_area, get_downstream_reaches
+    get_upstream_geometries, get_rivers, get_upstream_area, get_downstream_reaches, _is_coastal_catchment
 from delineator.merit_detailed import _split_catchment, _trace_flow_path
 from delineator.settings import DelineatorConfig
 from delineator.smoothing import _smooth_river_geometry, _smooth_watershed_geometry
@@ -252,8 +252,12 @@ def delineate(lat: float, lng: float, config: DelineatorConfig | None = None) ->
             basins_db_conn, home_unit_catchment, config.cache)
         is_singleton = len(upstream_unit_catchments) == 1
 
+    # A coastal unit catchment drains straight to the sea. Nothing flows into
+    # it, and the rivers database has no record of it.
+    is_coastal = _is_coastal_catchment(home_unit_catchment)
+
     # Get the upstream area of the home unit catchment based on the rivers database
-    upstream_area = get_upstream_area(int(home_unit_catchment), config)
+    upstream_area = None if is_coastal else get_upstream_area(int(home_unit_catchment), config)
 
     # Step 5: Split the home unit catchment at the outlet
     # First, get the home unit catchment geometry as a shapely Polygon
@@ -264,7 +268,7 @@ def delineate(lat: float, lng: float, config: DelineatorConfig | None = None) ->
         # Also reports whether the outlet is on the home catchment's river reach. If it is not (it is on a
         # small tributary within the home catchment), none of the upstream unit catchments drain to it.
         split_catchment_polygon, lat_snapped, lon_snapped, on_mainstem = _split_catchment(
-            megabasin, lat, lng, home_unit_catchment_polygon, config)
+            megabasin, lat, lng, home_unit_catchment_polygon, config, coastal=is_coastal)
         if split_catchment_polygon is None:
             return None, None, None
 
@@ -286,16 +290,17 @@ def delineate(lat: float, lng: float, config: DelineatorConfig | None = None) ->
     # upstream catchments that drain to the outlet, or None if unknown. By
     # default that is every upstream catchment: the upstream area at the home
     # catchment's outlet minus the home catchment itself.
-    if upstream_area is None:
+    if is_coastal:
+        inflow_area = 0.0
+    elif upstream_area is None:
         inflow_area = None
     else:
         inflow_area = upstream_area - home_catchment_area
 
     if is_singleton:
-        if split_catchment_polygon is None:
-            return None, None, None
-
-        watershed_polygon = split_catchment_polygon
+        # In high-res mode, a failed split has already returned above. Low-res
+        # mode does no split, so the watershed is the whole home catchment.
+        watershed_polygon = split_catchment_polygon if config.high_res else home_unit_catchment_polygon
     elif config.high_res and not on_mainstem:
         # Nothing upstream drains to the outlet: it lies on a small tributary
         # inside the home catchment (or off the river network, with snapping
@@ -331,8 +336,7 @@ def delineate(lat: float, lng: float, config: DelineatorConfig | None = None) ->
     watershed_gdf = gpd.GeoDataFrame(geometry=[watershed_polygon], crs='epsg:4326')
 
     # The snapped outlet only exists in high-res mode (the low-res path does no
-    # snapping and never defines lat_snapped/lon_snapped). Singletons are always
-    # high-res, so this reports the snapped outlet for them too.
+    # snapping and never defines lat_snapped/lon_snapped).
     if config.high_res:
         watershed_gdf["outlet_lat"] = round(lat_snapped, 4)
         watershed_gdf["outlet_lng"] = round(lon_snapped, 4)
@@ -553,6 +557,10 @@ def trace_downstream(lat: float, lng: float, config: DelineatorConfig | None = N
                 if first_reach is None:
                     first_reach = home_unit_catchment
         else:
+            if _is_coastal_catchment(home_unit_catchment):
+                logger.warning("Coastal unit catchments have no river reach. Use high_res=True to "
+                               "trace the flow path from this point on the flow direction raster.")
+                return None
             raster_coords = None
             first_reach = home_unit_catchment
 
@@ -562,9 +570,7 @@ def trace_downstream(lat: float, lng: float, config: DelineatorConfig | None = N
     if first_reach is not None:
         reaches = get_downstream_reaches(first_reach, config)
         if reaches is None:
-            if not config.high_res:
-                logger.warning("Coastal unit catchments have no river reach. Use high_res=True to "
-                               "trace the flow path from this point on the flow direction raster.")
+            # get_downstream_reaches has already logged a warning
             return None
         for reach in reaches.itertuples(index=False):
             reach_records.append({

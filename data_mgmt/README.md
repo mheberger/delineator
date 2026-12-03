@@ -51,9 +51,20 @@ as `l0_basins` for Level 0. Next, we create the larger catchment boundaries,
 Levels 1 to 4, calling the functions in `consolidate.py` which I developed for 
 a previous project.
 
+Then append the coastal catchments (the "coastal hillslopes") to `l0_basins`
+with `append_coastal_catchments.py`. They drain straight to the sea, so they
+are not part of Levels 1 to 4, and they have no river reach.
+
 5. Load the rivers to a spatialite database with `make_sqlite_rivers.py`
 
-6. Load the megabasins to a spatialite database with `make_megabasins_db.py`
+6. Load the megabasins to a spatialite database with `make_megabasins_db.py`,
+then extend the outlines to cover the coastal catchments with
+`extend_megabasins_with_coastal.py`. Most of them lie outside the original
+outlines. The bundled `megabasins.db` was then edited by hand (December
+2026), to remove the overlaps between neighbouring outlines and the holes
+left in them; see the script's notes. The rasters are masked to the catchments in
+`0_raster/mask_rasters.py`, which must also run after the coastal catchments
+are appended.
 
 7. Create extra database indices with `create_merit_sqlite_indexes.py`
 

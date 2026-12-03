@@ -57,6 +57,6 @@ tools such as QGIS can read them.
 
 ## Vector data: `.db` files
 
-- `basins.db`: Contains the unit catchments geodata. In the case of Iceland, there are 1,973 unit catchments in the table `l0_basins`. The geodata is in spatialite format and has spatial index for fast geoprocessing. The table also contains the network topology data, which indicates how water flows from one catchment to another in the river network, via the field `nextdown`. The nested heirarchical basins geodata are in tables `l1_basins` to `l4_basins`. All features are MultiPolygon type.
+- `basins.db`: Contains the unit catchments geodata. In the case of Iceland, there are 2,329 unit catchments in the table `l0_basins`, 356 of them coastal: strips of coast and small islands that drain straight to the sea, with no river reach. Their COMIDs have a 9 as the third digit. The geodata is in spatialite format and has spatial index for fast geoprocessing. The table also contains the network topology data, which indicates how water flows from one catchment to another in the river network, via the field `nextdown`. The nested heirarchical basins geodata are in tables `l1_basins` to `l4_basins`. All features are MultiPolygon type.
 
 - `rivers.db`: Contains the river centerline geodata. Not essential for creating watersheds, but useful for visualization.

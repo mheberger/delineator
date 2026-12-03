@@ -84,6 +84,19 @@ listed in `constants.VALID_MEGABASINS`. Each megabasin needs four data files:
   unchanged ones included; older releases keep downloading from their own folder.
 - Since v4, `l0_basins` has a covering index on `(nextdown, comid)`, so the upstream CTE
   never reads table rows (`data_mgmt/3_rivers/create_merit_sqlite_indexes.py`).
+- Since v4, `l0_basins` also holds MERIT-Basins' **coastal unit catchments** (COMIDs with
+  9 as the third digit, `queries._is_coastal_catchment`; 67,901 in all, none in 49). They
+  have `nextdown` 0, no river reach, no upstream catchments, and no place in
+  `catchment_hierarchy`/L1–L4. No cell in them drains 25 km², so `_split_catchment(...,
+  coastal=True)` snaps to the cell with the most drainage within `search_dist` when no
+  stream cell is in reach. `megabasins.db`'s outlines were extended to cover them
+  (`data_mgmt/4_megabasins/extend_megabasins_with_coastal.py`), and the raster masks
+  include them.
+- The bundled `megabasins.db` was then edited by hand (December 2026): no holes, almost
+  no overlap between neighbours (2.2 km² in all, 2.0 of it between 15 and 17), and no piece
+  of megabasin 15 in the Mali enclave that basins14.db covers. Re-running the script above doesn't reproduce it. It was saved
+  through GDAL, so its geometry column is `GEOMETRY` and its index
+  `idx_megabasins_GEOMETRY`; `spatial._get_rtree_table` matches index names without case.
 - Since v4, the rasters are blank outside their megabasin and stored as 256×256 tiles
   (flowdir ZSTD, accum lossless LERC_ZSTD). The tiles make the small windowed reads in
   `merit_detailed` about 10× faster than the old one-row strips. They're built by
@@ -138,8 +151,8 @@ click, `/delineate` or `/flowpath`. Both trace from the point itself. Data facts
 relies on: river lines are
 stored downstream end first; the rasters' origin is offset half a pixel
 (e.g. −25.000417, 74.999583), so reach vertices sit on raster cell centers and
-catchment polygon edges on pixel edges; the bundled Iceland data has no coastal unit
-catchments (coastal strips are simply outside every `l0_basins` polygon).
+catchment polygon edges on pixel edges; from a coastal unit catchment the raster walk
+reaches the sea before any reach, so the path is the raster segment alone.
 
 Module map:
 - `core.py` — orchestration (`delineate`, `trace_downstream`, `downloader`).

@@ -267,6 +267,25 @@ def test_delineate_low_res_returns_watershed_without_snapping(tmp_path):
     assert list(outlets_gdf["type"]) == ["requested"]
 
 
+def test_delineate_low_res_in_a_headwater_catchment_returns_the_whole_catchment():
+    """
+    Low-res mode works for a unit catchment that nothing drains into.
+
+    Unit catchment 27000018 is a headwater catchment of 38.86 km². Its
+    watershed in low-res mode is the whole catchment, with its one river
+    reach. Before, delineate() returned None for any unit catchment with
+    nothing upstream in low-res mode.
+    """
+    config = DelineatorConfig(high_res=False, rivers=True, fill=False)
+
+    watershed_gdf, rivers_gdf, outlets_gdf = delineate(65.91083, -15.40083, config)
+
+    assert watershed_gdf is not None
+    assert watershed_gdf["area_km2"].iloc[0] == pytest.approx(38.86, rel=0.01)
+    assert rivers_gdf["comid"].tolist() == [27000018]
+    assert list(outlets_gdf["type"]) == ["requested"]
+
+
 def test_delineate_simplify_reduces_vertex_count(tmp_path):
     """
     simplify=True gives a watershed boundary with fewer vertices than the default.

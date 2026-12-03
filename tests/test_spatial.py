@@ -1,5 +1,5 @@
 import sqlite3
-from delineator.spatial import _find_with_geopandas, _point_in_polygon_analysis
+from delineator.spatial import _find_with_geopandas, _get_rtree_table, _point_in_polygon_analysis
 from shapely.geometry import Point
 from pathlib import Path
 
@@ -137,3 +137,70 @@ def test_every_megabasin_is_found():
             if found != basin:
                 failures.append((basin, found))
     assert not failures, f"(expected, found): {failures}"
+
+
+def test_megabasins_rtree_is_found():
+    """
+    The lookup finds the R*Tree index of the bundled megabasins.db.
+
+    Without it, every lookup reads all 60 outlines, about 14 times slower,
+    though the answers are the same. See the test below for how that
+    happened.
+    """
+    from delineator.constants import MEGABASINS_DB_FILE
+    with sqlite3.connect(MEGABASINS_DB_FILE) as conn:
+        assert _get_rtree_table(conn, "megabasins", "geometry") is not None
+
+
+def test_get_rtree_table_ignores_the_case_of_the_name():
+    """
+    The R*Tree index is found whatever the case of its name, and its name is returned as stored.
+
+    SpatiaLite names the index idx_{table}_{geometry column}, keeping the
+    case of the column's name, and files saved from QGIS or GDAL call the
+    column GEOMETRY. The megabasins.db of December 2026 was saved that way,
+    and the lookup, which matched idx_megabasins_geometry exactly, missed its
+    index.
+    """
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE VIRTUAL TABLE idx_megabasins_GEOMETRY USING rtree(pkid, xmin, xmax, ymin, ymax)")
+    assert _get_rtree_table(conn, "megabasins", "geometry") == "idx_megabasins_GEOMETRY"
+    assert _get_rtree_table(conn, "megabasins", "geom") is None
+
+
+def test_megabasin_outlines_have_no_holes():
+    """
+    The megabasin outlines have no holes.
+
+    Extending the outlines with the coastal unit catchments left 651,078
+    holes, nearly all slivers between coastal catchments, plus lagoons and
+    inlets. A point in one was in no megabasin, unless the 5 km search
+    distance reached an outline. All of them are filled now, as is the hole
+    in megabasin 14 covered in the test below.
+    """
+    import shapely
+    from shapely.geometry import Polygon
+
+    holes = [(basin, round(Polygon(ring).area, 6)) for _, basin, geom in _megabasin_rows()
+             for part in shapely.get_parts(geom) for ring in part.interiors]
+    assert not holes, f"(megabasin, hole area in square degrees): {holes}"
+
+
+def test_point_in_the_old_enclave_is_in_megabasin_14():
+    """
+    A point in what was a hole in megabasin 14's outline, in Mali, is found in megabasin 14.
+
+    The hole, about 64 km², held a piece of megabasin 15's outline, but
+    basins15.db has no unit catchments there: basins14.db's 14013519 covers
+    it. So a point there was looked up in basins15.db and failed with "not in
+    any unit catchment". In December 2026 that piece of 15 was removed and
+    the hole filled. Only megabasin 14 may contain the point, so the answer
+    doesn't depend on the order in which the lookup tries its candidates.
+    """
+    from delineator.constants import MEGABASINS_DB_FILE
+    point = Point(-8.2143, 16.4807)  # shapely points are (lng, lat)
+    assert [basin for _, basin, geom in _megabasin_rows() if geom.contains(point)] == [14]
+    with sqlite3.connect(MEGABASINS_DB_FILE) as conn:
+        found = _point_in_polygon_analysis(conn, point, table="megabasins", geom_col="geometry",
+                                           id_col="basin", search_dist_km=5)
+    assert found == 14

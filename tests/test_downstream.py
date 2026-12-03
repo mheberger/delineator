@@ -29,8 +29,8 @@ STEKKUR = (64.71072, -21.60337)
 # A hillside 3 km from the nearest river reach
 HILLSIDE = (64.75, -21.45)
 
-# On a short slope that drains straight into the sea, in no unit catchment
-# but within search_dist of one
+# On a short slope that drains straight into the sea, in the coastal unit
+# catchment 27900306
 SEASIDE = (66.25687, -15.20647)
 
 # Offshore, more than search_dist (5 km) from land

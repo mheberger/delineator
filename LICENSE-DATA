@@ -45,7 +45,8 @@ megabasins.db)
   Redistributed with the permission of Ming Pan, one of the MERIT-Basins
   authors.
   Changes: geometries were repaired, coastal catchments were added, unit
-  catchments were aggregated into nested coarser levels, and the data were
+  catchments were aggregated into nested coarser levels, the megabasin
+  outlines were extended to cover the coastal catchments, and the data were
   converted to SQLite databases with indexes.
 
 The changes were made by Matthew Heberger.

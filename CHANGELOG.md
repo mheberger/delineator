@@ -57,12 +57,34 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   Tracing a watershed upstream now reads only that index, not one table page
   per unit catchment. For the Amazon at its mouth, that query reads 9 MB
   instead of 850 MB, and from a cold file cache it takes 1.4 s instead of
-  14.5 s. Only the basin databases changed. The default data folder is now
-  `v4`, so delineator downloads each megabasin's data files again on first
-  use, the unchanged rivers databases and rasters included. If you keep the
-  data in your own folder (`--data-dir`, `DELINEATOR_DATA_DIR`), the v3 basin
-  databases there still work, without the speed-up; download the new ones to
-  get it.
+  14.5 s. The default data folder is now `v4`, so delineator downloads each
+  megabasin's data files again on first use, the unchanged rivers databases
+  included. If you keep the data in your own folder (`--data-dir`,
+  `DELINEATOR_DATA_DIR`), the v3 files there still work, without the
+  speed-up or the coastal catchments; download the new ones to get them.
+- Data version v4 adds MERIT-Basins' coastal unit catchments to the basin
+  databases: the strips of coast, and the small islands, that drain straight
+  to the sea along streams smaller than 25 km². There are 67,901 of them, 356
+  in Iceland, and none in megabasin 49. Their COMIDs have a 9 as the third
+  digit, e.g. 27900014; they have no river reach, and nothing drains into
+  them. Before, a point on such a coast was in no unit catchment, so
+  `delineate()` used the nearest river catchment within `search_dist`, or
+  failed. The v4 rasters cover the coastal catchments, and the megabasin
+  outlines in the bundled `megabasins.db` now include them, so points on
+  islands far from the mainland, such as Jan Mayen, are found. The outlines
+  also have no more holes, so a point in a lagoon or an inlet is found in its
+  megabasin too, and neighbouring outlines barely overlap (about 2 km² in
+  all).
+- Data version v4: the flow direction and accumulation rasters are blank
+  outside their megabasin and its unit catchments, and are stored as
+  256 × 256 tiles (flow direction ZSTD, accumulation lossless LERC_ZSTD). They
+  total 19.7 GB instead of 42.3 GB, and the small windowed reads during a
+  delineation are about 10 times faster. The results are the same.
+- In a coastal unit catchment, if no stream cell within `search_dist` drains
+  `stream_threshold_km2`, which at the default of 25 km² is always the case,
+  the outlet snaps to the cell with the largest drainage area within
+  `search_dist` instead, and a warning says so. Its watershed has an
+  `area_km2`, and never any rivers.
 - Data files now download from a folder for each data version, for example
   `https://mghydro.com/watersheds/data/v4/basins62.db`. Publishing new data
   no longer changes the files that older releases download, which would make
@@ -70,6 +92,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- In low-res mode (`high_res=False`), `delineate()` returned None for any unit
+  catchment that nothing drains into, such as a headwater catchment. It now
+  returns the whole unit catchment.
+- A point in a 64 km² area of Mali, around 16.48° N, 8.21° W, was looked up
+  in megabasin 15, which has no unit catchments there, so `delineate()`
+  failed with "The requested outlet is not in any unit catchment". The
+  bundled `megabasins.db` now puts it in megabasin 14.
+- delineator now finds a database's R*Tree spatial index whatever the case
+  of its geometry column's name. Files saved from QGIS or GDAL name it
+  `GEOMETRY`, and for those delineator read the whole table on every lookup
+  instead: the same answers, more slowly.
 - The package now states the license of its data files. The bundled data,
   and the files delineator downloads, are derived from MERIT Hydro and
   MERIT-Basins and are licensed under CC BY-NC-SA 4.0, not MIT. Before, the
@@ -255,7 +288,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - All the configuration options that were previously in units of decimal degrees
   are now in units of kilometers, and those with units of number of pixels
-  are now in units of square kilometers.
+  are now in units of square kilometers. The use of decimal degrees was looked
+  down upon by a peer reviewer of the manuscript I submitted to a scientific journal. 
 - Several configuration options have been renamed or changed:
 
 #### Removed / replaced fields
@@ -342,7 +376,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
-- Fixed a mistake that caused the watershe area to be overestimated by double-
+- Fixed a mistake that caused the watershed area to be overestimated by double-
   counting the area of the home unit catchment.
 
 ### Added
@@ -351,7 +385,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
-- Removed some print statements in spatial.py that were purely for testing.
+- Removed some print statements in `spatial.py` that were purely for testing.
 
 
 ## [2.1.0] - 2026-06-25
@@ -427,7 +461,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Fixed a bug where spatial lookups failed when `spatialite` was not installed
   on the user's machine by updating the `_find_with_geopandas` function.
 
-## [2.0.1] – Released on Test PyPI on 
+## [2.0.1] – Released on Test PyPI, 2026-06-05
 
 ### Changed
 

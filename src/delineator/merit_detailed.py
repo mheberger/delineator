@@ -29,6 +29,24 @@ _D8_STEPS = dict(zip(DIRMAP, ((-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1),
 _WALK_MARGIN_PX = 256
 
 
+def _cell_centers_and_distances(rows: np.ndarray, cols: np.ndarray, affine, lat: float,
+                                lng: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """
+    Centers of the given cells, ``affine * (col + 0.5, row + 0.5)``, and their
+    haversine distances in km from (lat, lng). Returns ``(y, x, dist_km)``.
+    """
+    x_ctr = affine.c + (cols + 0.5) * affine.a
+    y_ctr = affine.f + (rows + 0.5) * affine.e
+
+    phi1 = np.deg2rad(lat)
+    phi2 = np.deg2rad(y_ctr)
+    dphi = phi2 - phi1
+    dlam = np.deg2rad(x_ctr - lng)
+    h = np.sin(dphi / 2.0) ** 2 + np.cos(phi1) * np.cos(phi2) * np.sin(dlam / 2.0) ** 2
+    dist_km = 2.0 * EARTH_RADIUS_KM * np.arcsin(np.sqrt(h))
+    return y_ctr, x_ctr, dist_km
+
+
 def _nearest_cell(mask: np.ndarray, affine, lat: float, lng: float) -> tuple[float, float, float] | None:
     """
     Find the True cell in *mask* nearest to (lat, lng) by geodesic distance.
@@ -41,20 +59,34 @@ def _nearest_cell(mask: np.ndarray, affine, lat: float, lng: float) -> tuple[flo
     if rows.size == 0:
         return None
 
-    # Cell centers for the distance calculation
-    x_ctr = affine.c + (cols + 0.5) * affine.a
-    y_ctr = affine.f + (rows + 0.5) * affine.e
-
-    # Haversine distance from the point to every candidate cell
-    phi1 = np.deg2rad(lat)
-    phi2 = np.deg2rad(y_ctr)
-    dphi = phi2 - phi1
-    dlam = np.deg2rad(x_ctr - lng)
-    h = np.sin(dphi / 2.0) ** 2 + np.cos(phi1) * np.cos(phi2) * np.sin(dlam / 2.0) ** 2
-    dist_km = 2.0 * EARTH_RADIUS_KM * np.arcsin(np.sqrt(h))
-
+    y_ctr, x_ctr, dist_km = _cell_centers_and_distances(rows, cols, affine, lat, lng)
     i = int(np.argmin(dist_km))
     return float(y_ctr[i]), float(x_ctr[i]), float(dist_km[i])
+
+
+def _largest_drainage_cell(acc: np.ndarray, affine, lat: float, lng: float,
+                           max_dist_km: float) -> tuple[float, float, float, float] | None:
+    """
+    Find the cell with the largest flow accumulation within *max_dist_km* of
+    (lat, lng), by geodesic distance. Of several cells with that value, the
+    nearest wins.
+
+    Returns ``(lat, lng, dist_km, accumulation)`` for that cell's center, or
+    None if no cell within *max_dist_km* has data (accumulation > 0).
+    """
+    rows, cols = np.nonzero(np.asarray(acc) > 0)
+    if rows.size == 0:
+        return None
+
+    y_ctr, x_ctr, dist_km = _cell_centers_and_distances(rows, cols, affine, lat, lng)
+    near = dist_km <= max_dist_km
+    if not near.any():
+        return None
+
+    values = np.where(near, np.asarray(acc)[rows, cols].astype(np.float64), -1.0)
+    best = np.flatnonzero(values == values.max())
+    i = int(best[np.argmin(dist_km[best])])
+    return float(y_ctr[i]), float(x_ctr[i]), float(dist_km[i]), float(values[i])
 
 
 def _snap_to_stream(streams: np.ndarray, affine, lat: float, lng: float,
@@ -153,7 +185,7 @@ def _is_on_mainstem(grid: Grid, acc, lat: float, lng: float) -> bool:
 
 
 def _split_catchment(basin: int, lat: float, lng: float, catchment_poly: Polygon | MultiPolygon,
-                     config: DelineatorConfig) -> \
+                     config: DelineatorConfig, coastal: bool = False) -> \
         tuple[Polygon | MultiPolygon | None, float | None, float | None, bool | None]:
     """
     Performs the detailed pixel-scale raster-based delineation for a watershed.
@@ -175,6 +207,12 @@ def _split_catchment(basin: int, lat: float, lng: float, catchment_poly: Polygon
         a Shapely polygon; we'll use it to clip the flow accumulation raster to get an accurate snap
     config : DelineatorConfig
         a DelineatorConfig dataclass object
+    coastal : bool
+        True if the unit catchment is a coastal one (see
+        queries._is_coastal_catchment). No stream in a coastal catchment drains
+        the default stream threshold, so if snapping finds no stream cell
+        within ``config.search_dist``, the outlet snaps instead to the cell
+        that drains the most within that distance.
 
     Returns
     -------
@@ -315,6 +353,31 @@ def _split_catchment(basin: int, lat: float, lng: float, catchment_poly: Polygon
         # Snap the pour point to a point on the accumulation grid where accum (# of upstream pixels)
         # is greater than our threshold. This is conventionally called the streams layer.
         streams = acc > numpixels
+        max_dist_km = config.search_dist
+
+        if coastal:
+            # A coastal catchment drains to the sea along streams smaller than
+            # the MERIT-Basins reach threshold, so at the default threshold it
+            # has no stream cells at all. If none is within reach, snap to the
+            # cell that drains the most instead.
+            nearest = _nearest_cell(streams, acc.affine, lat, lng)
+            if nearest is not None and nearest[2] <= max_dist_km:
+                logger.info(f"Snapped pour point moved {nearest[2]:.3f} km.")
+                return nearest[0], nearest[1]
+            largest = _largest_drainage_cell(acc, acc.affine, lat, lng, max_dist_km)
+            if largest is None:
+                logger.warning(f"No cells with flow data within {max_dist_km:.4g} km of the outlet "
+                               f"in its coastal unit catchment.")
+                return None, None
+            lat_snap, lng_snap, snap_dist_km, upstream_px = largest
+            logger.warning(
+                f"The outlet is in a coastal unit catchment, where no stream drains "
+                f"stream_threshold_km2 = {threshold_km2:.4g} km2 within {max_dist_km:.4g} km. "
+                f"Snapped instead to the cell with the largest drainage area within that distance: "
+                f"{upstream_px * cell_area_km2:.3g} km2, {snap_dist_km:.3f} km away."
+            )
+            return lat_snap, lng_snap
+
         if not streams.any():
             max_area_km2 = float(acc.max()) * cell_area_km2
             logger.warning(
@@ -326,7 +389,6 @@ def _split_catchment(basin: int, lat: float, lng: float, catchment_poly: Polygon
 
         # Snap to the nearest stream cell by true (geodesic) distance, limited
         # to a maximum snap distance in km. See _snap_to_stream for details.
-        max_dist_km = config.search_dist
         try:
             lat_snap, lng_snap, snap_dist_km = _snap_to_stream(
                 streams, acc.affine, lat, lng, max_dist_km

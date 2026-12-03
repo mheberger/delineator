@@ -218,6 +218,11 @@ class DelineatorConfig:
         snap targets. The value is used as given: if no cell in the outlet's
         unit catchment reaches it, snapping fails with a warning and no
         watershed is returned. This also sets the minimum watershed size.
+        The exception is a coastal unit catchment, the strip of land that
+        drains straight to the sea along streams smaller than 25 km². There,
+        if no stream cell is within ``search_dist``, the outlet snaps to the
+        cell with the largest drainage area within ``search_dist`` instead,
+        with a warning.
         If the snapped outlet drains less than 25 km² (the MERIT-Basins reach
         threshold), it is off the river reach and only the local catchment
         above it is returned; setting this below 25 makes that more likely.

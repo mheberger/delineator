@@ -83,9 +83,17 @@ def check_db(db_path: str) -> bool:
     return all_ok
 
 
-if __name__ == "__main__":
+def check_basins():
     basins = [11,12,13,14,15,16,17,18,21,22,23,24,25,26,27,28,29,31,32,33,34,35,36,41,42,43,44,45,46,47,48,49,51,52,53,54,
           55,56,57,61,62,63,64,65,66,67,71,72,73,74,75,76,77,78,81,82,83,84,85,86]
     for basin in basins:
         db = rf"C:\Users\mheberger\AppData\Local\delineator\vector\basins{basin}.db"
         check_db(db)
+
+def check_megabasins():
+    fname = rf"C:\Users\mheberger\Documents\delineator\src\delineator\data\megabasins.db"
+    check_db(fname)
+
+
+if __name__ == "__main__":
+   check_megabasins()

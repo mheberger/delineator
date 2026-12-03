@@ -1,7 +1,8 @@
 """
 Aggregate MERIT-Basins unit catchments to larger sizes and write to SpatiaLite.
 
-Geoprocessing (dissolve) is performed via
+Geoprocessing (dissolve) is performed via shapely (`union_all` for catchment 
+polygons and `line_merge` for river polylines.
 
 Note:
 The previous GeoPandas dissolve of rivers produced MultiLineStrings that

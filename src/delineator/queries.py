@@ -17,6 +17,20 @@ logger = logging.getLogger(__name__)
 _HIERARCHY_CACHE_KIB = 32 * 1024
 
 
+def _is_coastal_catchment(comid: int) -> bool:
+    """
+    Whether a unit catchment is one of MERIT-Basins' coastal catchments.
+
+    Coastal unit catchments (MERIT-Basins' "coastal hillslopes") cover the
+    land between the river catchments and the sea. They drain straight to the
+    sea along streams smaller than the 25 km² reach threshold, so they have
+    no river reach, nothing drains into them, and their ``nextdown`` is 0.
+    Their COMIDs have a 9 as the third digit, e.g. 27900014; no other unit
+    catchment's COMID does.
+    """
+    return str(comid)[2] == '9'
+
+
 def get_upstream_comids(conn: sqlite3.Connection, home_unit_catchment: int) -> list:
     """
     Get the COMIDs of every unit catchment upstream of the home unit catchment.
@@ -488,9 +502,8 @@ def get_rivers(upstream_catchment_list: list,
     """
     home_unit_catchment = upstream_catchment_list[0]
 
-    # Coastal catchments have the digit 9 in the 3rd place; they do not have river
-    # geometries associated with them.
-    if str(home_unit_catchment)[2] == '9':
+    # Coastal unit catchments have no river reach, and nothing drains into them
+    if _is_coastal_catchment(home_unit_catchment):
         return None
 
     megabasin = str(upstream_catchment_list[0])[0:2]
