@@ -816,8 +816,12 @@ const RIVER_COLOR = '#0e6fad';
 const RIVER_WEIGHT_MULTIPLIER = 1.2;
 
 function riverStyle(features) {
-  const sorderMin = features.reduce(
+  let sorderMin = features.reduce(
     (min, f) => Math.min(min, f.properties?.sorder ?? Infinity), Infinity);
+  // A flow path from a coastal unit catchment is only the raster segment, with
+  // no stream order at all. Without this, its weight would be NaN, and Leaflet
+  // clips a line with a NaN weight away entirely.
+  if (!Number.isFinite(sorderMin)) sorderMin = 1;
   return (feature) => {
     const sorderEffective = (feature.properties?.sorder ?? sorderMin) - sorderMin + 1;
     return {
