@@ -153,6 +153,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `filled_area` could come out as `-0.0` for a watershed with no holes,
   because it is the difference between two separately measured areas.
   Filling can only add area, so `filled_area` is now never below 0.
+- The rivers no longer include a stray point where the outlet reach is
+  clipped to the watershed. The clip is a line, but where the reach steps
+  diagonally through a pixel corner on the watershed boundary, it could
+  also hold a point. Writing such rivers to a shapefile failed with
+  "Geometry type of 'Geometry Collection' not supported". This happened at
+  4 of 160 sample outlets in Iceland.
+- For an outlet on a small tributary off its unit catchment's river reach,
+  `delineate()` returned the reach as a 0 km "river": a point, or an empty
+  line, where the reach met the watershed. That reach is not in the
+  watershed, so the rivers are now `None`.
 
 
 ## [2.2.6] - 2026-11-22

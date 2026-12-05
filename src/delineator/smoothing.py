@@ -113,10 +113,10 @@ def _smooth_river_geometry(geom):
     """
     Smooth a river reach geometry with Catmull-Rom splines.
 
-    Accepts LineString, MultiLineString, or a GeometryCollection (the split
-    of the home reach by the catchment polygon can produce one with stray
-    Points, which are dropped). Anything else, or a degenerate result, is
-    returned unchanged.
+    Accepts LineString, MultiLineString, or a GeometryCollection, whose
+    non-line parts are dropped. (get_rivers already drops the stray Points
+    that clipping the home reach can leave.) Anything else, or a degenerate
+    result, is returned unchanged.
     """
     if geom is None or geom.is_empty:
         return geom

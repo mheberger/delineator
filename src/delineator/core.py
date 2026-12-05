@@ -407,6 +407,7 @@ def delineate(lat: float, lng: float, config: DelineatorConfig | None = None) ->
         logger.info("Getting rivers")
         # upstream_unit_catchments was narrowed above to the home catchment
         # alone when the outlet is off its reach, so other reaches are left out.
+        # The home reach is not in the split either, so get_rivers returns None.
         rivers_gdf = get_rivers(upstream_unit_catchments, split_catchment_polygon, config)
         if rivers_gdf is not None:
             if config.simplify:

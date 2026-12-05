@@ -176,10 +176,12 @@ def test_delineate_tributary_outlet_excludes_upstream_catchments(tmp_path, snapp
 
     Regression test for the bug fixed in 2.2.5. The outlet's home unit catchment
     has two upstream neighbours, but they join the mainstem, not this tributary,
-    so the watershed must be about 21.6 km² rather than 80.8 km². The rivers must
-    be just the home catchment's reach. Runs with snapping on (a 1 km² threshold,
-    small enough to keep the snapped point on the tributary) and with snapping
-    off (the default 25 km² threshold, which then has no effect).
+    so the watershed must be about 21.6 km² rather than 80.8 km². There are no
+    rivers: the home catchment's reach only touches the tributary's catchment, at
+    the pixel corner where the tributary joins it, and before 3.0.0 that point
+    came back as a 0 km river. Runs with snapping on (a 1 km² threshold, small
+    enough to keep the snapped point on the tributary) and with snapping off (the
+    default 25 km² threshold, which then has no effect).
     """
     config = DelineatorConfig(snapping=snapping, stream_threshold_km2=threshold,
                               output_dir=tmp_path)
@@ -187,7 +189,31 @@ def test_delineate_tributary_outlet_excludes_upstream_catchments(tmp_path, snapp
 
     assert watershed_gdf is not None
     assert watershed_gdf.iloc[0]["area_km2"] == pytest.approx(21.6, abs=2)
-    assert list(rivers_gdf["comid"]) == [27000373]
+    assert rivers_gdf is None
+
+
+# An outlet on the reach of unit catchment 27001440 (a 46.4 km² watershed). The
+# reach steps diagonally through a pixel corner on the split catchment's
+# boundary, so clipping it to the split gives a LineString and a stray Point.
+PIXEL_CORNER_OUTLET = (64.5084, -18.7351)
+
+
+def test_delineate_clipped_reach_is_lines_only(tmp_path):
+    """
+    The clipped outlet reach holds only lines, so the rivers can be written to a shapefile.
+
+    Before 3.0.0, the stray Point came back too, in a GeometryCollection, and
+    writing it to a shapefile failed with a DataLayerError.
+    """
+    config = DelineatorConfig(output_dir=tmp_path, output_format="shp")
+    watershed_gdf, rivers_gdf, outlets_gdf = delineate(*PIXEL_CORNER_OUTLET, config)
+
+    assert list(rivers_gdf["comid"]) == [27001440]
+    assert list(rivers_gdf.geometry.geom_type) == ["LineString"]
+    assert rivers_gdf.iloc[0]["lengthkm"] > 0
+
+    write_outputs(watershed_gdf, rivers_gdf, outlets_gdf, config, id="x")
+    assert (tmp_path / "rivers_x.shp").exists()
 
 
 def test_delineate_threshold_above_catchment_drainage_fails_to_snap(tmp_path, caplog):

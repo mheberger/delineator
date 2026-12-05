@@ -7,11 +7,14 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+import pytest
 from platformdirs import user_data_dir
+from shapely import wkt
 
 import delineator.queries
 from delineator.data import _find_data_file, _get_data_dir
-from delineator.queries import get_hiearchical_basins, get_rivers, get_upstream_area, get_upstream_comids
+from delineator.queries import (_line_parts, get_hiearchical_basins, get_rivers, get_upstream_area,
+                                get_upstream_comids)
 from delineator.settings import DelineatorConfig
 
 # The outlet catchment of Iceland's largest watershed in the bundled data. Its
@@ -121,6 +124,28 @@ def test_get_rivers_returns_none_when_rivers_db_unavailable(monkeypatch):
     result = get_rivers([27000119], None, DelineatorConfig())
 
     assert result is None
+
+
+@pytest.mark.parametrize("clipped, expected", [
+    ("LINESTRING (0 0, 1 1)", "LINESTRING (0 0, 1 1)"),
+    ("MULTILINESTRING ((0 0, 1 1), (1 1, 2 1))", "MULTILINESTRING ((0 0, 1 1), (1 1, 2 1))"),
+    ("GEOMETRYCOLLECTION (LINESTRING (0 0, 1 1), POINT (3 3))", "LINESTRING (0 0, 1 1)"),
+    ("GEOMETRYCOLLECTION (MULTILINESTRING ((0 0, 1 1), (2 2, 3 3)), POINT (5 5))",
+     "MULTILINESTRING ((0 0, 1 1), (2 2, 3 3))"),
+    ("POINT (1 1)", None),
+    ("MULTIPOINT ((1 1), (2 2))", None),
+    ("LINESTRING EMPTY", None),
+    ("GEOMETRYCOLLECTION EMPTY", None),
+])
+def test_line_parts_keeps_only_lines(clipped, expected):
+    """_line_parts() drops the Points and empty parts that clipping a reach can leave."""
+    result = _line_parts(wkt.loads(clipped))
+
+    if expected is None:
+        assert result is None
+    else:
+        assert result.equals_exact(wkt.loads(expected), tolerance=0)
+        assert result.geom_type == wkt.loads(expected).geom_type
 
 
 def test_get_data_dir_ignores_whitespace_only_env_var(monkeypatch):

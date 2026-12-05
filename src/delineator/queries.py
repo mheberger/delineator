@@ -4,7 +4,8 @@ import struct
 from collections import defaultdict
 from contextlib import closing
 import geopandas as gpd
-from shapely.geometry import Polygon, MultiPolygon
+import shapely
+from shapely.geometry import LineString, MultiLineString, Polygon, MultiPolygon
 from pyproj import Geod
 
 from delineator.data import _find_data_file
@@ -536,6 +537,27 @@ def get_upstream_geometries(db_path: str, basins_dict: dict) -> list:
     return geometries
 
 
+def _line_parts(geom) -> LineString | MultiLineString | None:
+    """
+    The line parts of a clipped river reach, or None if it has none.
+
+    Clipping a reach with the split catchment polygon can leave Points as well
+    as lines. The reach's vertices sit on cell centers and the polygon's edges
+    on pixel edges, so where the reach steps diagonally, it passes through a
+    pixel corner that the polygon may touch. Those Points, and any empty
+    parts, are dropped.
+    """
+    lines = []
+    for part in shapely.get_parts(geom):
+        if isinstance(part, MultiLineString):
+            lines.extend(part.geoms)
+        elif isinstance(part, LineString) and not part.is_empty:
+            lines.append(part)
+    if not lines:
+        return None
+    return lines[0] if len(lines) == 1 else MultiLineString(lines)
+
+
 def get_rivers(upstream_catchment_list: list,
                split_catchment_polygon: Polygon | MultiPolygon | None,
                config: DelineatorConfig) -> gpd.GeoDataFrame | None:
@@ -565,7 +587,10 @@ def get_rivers(upstream_catchment_list: list,
     GeoDataFrame or None
         The river reaches, with the attributes from the river database.
         None if the home unit catchment is coastal (no rivers), the river
-        database is unavailable, or no reaches match.
+        database is unavailable, or no reaches match. The outlet reach is
+        dropped if none of it lies in the split catchment polygon (the
+        outlet is on a small tributary off the reach), so that alone can
+        leave no reaches.
     """
     home_unit_catchment = upstream_catchment_list[0]
 
@@ -612,12 +637,20 @@ def get_rivers(upstream_catchment_list: list,
     # The result looks nicer if we split the final river reach using the split catchment polygon
     if split_catchment_polygon is not None:
         # Get the geometry of the most downstream river reach
-        segment_geom = rivers_gdf[rivers_gdf['comid'] == upstream_catchment_list[0]].geometry.iloc[0]
+        is_home = rivers_gdf['comid'] == home_unit_catchment
+        segment_geom = rivers_gdf.loc[is_home].geometry.iloc[0]
 
-        # Use shapely to split the river reach
-        split_reach = segment_geom.intersection(split_catchment_polygon)
+        # Use shapely to split the river reach, keeping only its line parts
+        split_reach = _line_parts(segment_geom.intersection(split_catchment_polygon))
 
-        rivers_gdf.loc[rivers_gdf['comid'] == upstream_catchment_list[0], 'geometry'] = split_reach
+        if split_reach is None:
+            # The reach misses the split catchment, or touches it only at a
+            # point: the outlet is on a small tributary that joins the reach
+            # downstream of it, so the reach is not in the watershed.
+            rivers_gdf = rivers_gdf.loc[~is_home].reset_index(drop=True)
+            return rivers_gdf if len(rivers_gdf) > 0 else None
+
+        rivers_gdf.loc[is_home, 'geometry'] = split_reach
 
         # Update the length attribute for the split river reach
         # Initialize a Geod object using the WGS84 ellipsoid (CRS 4326)
@@ -629,6 +662,6 @@ def get_rivers(upstream_catchment_list: list,
         # Convert to kilometers
         length_km = round(length_meters / 1000, 2)
 
-        rivers_gdf.loc[rivers_gdf["comid"] == upstream_catchment_list[0], "lengthkm"] = length_km
+        rivers_gdf.loc[is_home, "lengthkm"] = length_km
 
     return rivers_gdf
