@@ -28,7 +28,7 @@ it could include only one of them.
 
 Sink catchments are not added to catchment_hierarchy or levels L1 to L4.
 They are never upstream of another unit catchment, and
-get_hiearchical_basins only ever sees upstream catchments.
+get_hierarchical_basins only ever sees upstream catchments.
 
 The polygons lie inside the megabasin outline in megabasins.db, because
 find_catchment_gaps.py only looks there. The raster masks

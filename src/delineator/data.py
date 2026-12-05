@@ -27,6 +27,13 @@ _STALE_WARNED = False
 # Names of version folders, the current one (DATA_DIR_NAME) and older ones: "v4", "v2.3"
 _VERSION_DIR = re.compile(r"v\d+(\.\d+)*")
 
+# A data file's name is its kind and its megabasin ID: basins27.db, rivers27.db,
+# flowdir27.tif, accum27.tif
+_DATA_FILE_NAME = re.compile(r"(?:basins|rivers|flowdir|accum)(\d+)\.(?:db|tif)")
+
+# The megabasin whose data files ship with the package: Iceland
+BUNDLED_MEGABASIN = 27
+
 
 def _warn_stale_data(config: DelineatorConfig) -> None:
     """
@@ -87,13 +94,21 @@ The old folders below are no longer used and can be deleted to reclaim disk spac
         print(txt)
 
 
+def _megabasin_of(relative_path: str) -> int | None:
+    """Return the megabasin ID in a data file's name, e.g. 27 for "basins27.db", or None."""
+    match = _DATA_FILE_NAME.fullmatch(Path(relative_path).name)
+    return int(match.group(1)) if match else None
+
+
 def _find_data_file(relative_path: str, config: DelineatorConfig) -> Path | None:
     """
-    Locate a data file in the data directory.
-    Includes special handling for the data files for Iceland, megabasin 27,
-    for which the data is bundled with the package.
-    Otherwise, the script will have already set the data directory, either
-    to a default directory or to the custom location specified by the user.
+    Locate a data file in the data directory, downloading it if it's missing.
+
+    The data for Iceland, megabasin 27, is bundled with the package, and the
+    bundled copy is used unless a custom data directory (data_dir or
+    DELINEATOR_DATA_DIR) has its own copy of the file. A custom directory's
+    copy wins, as it would for any other megabasin, so regenerated Iceland
+    files can be tried without reinstalling the package.
 
     Parameters
     ----------
@@ -103,17 +118,19 @@ def _find_data_file(relative_path: str, config: DelineatorConfig) -> Path | None
         includes config.data_dir, the path to the data directory
 
     Returns
-    --------
-    strthe full path to the data file on the user's computer
+    -------
+    Path or None
+        The full path to the data file, or None if it isn't found and can't
+        be downloaded.
     """
     if not config.custom_data_dir:
 
         _warn_stale_data(config)  # reclaims old-version disk; no-op after first call
 
-    if '27' in relative_path:
-        filepath = files('delineator').joinpath('data', relative_path)
-    else:
-        filepath = _local_path(relative_path, config)
+    filepath = _local_path(relative_path, config)
+    if _megabasin_of(relative_path) == BUNDLED_MEGABASIN:
+        if not (config.custom_data_dir and filepath.is_file()):
+            filepath = files('delineator').joinpath('data', relative_path)
 
     if filepath.is_file():
         return filepath
@@ -125,11 +142,13 @@ def _find_data_file(relative_path: str, config: DelineatorConfig) -> Path | None
         return filepath
 
     else:
+        basin = _megabasin_of(relative_path)
         logger.warning(
             f"Data file not found: {relative_path}\n"
-            f"and could not be downloaded. \n"
-            f"Run `delineator_download --basin ##`'` to fetch required data files, \n"
-            f"or visit {DATA_PAGE_URL} to download them manually, \n"
+            f"and could not be downloaded.\n"
+            f"Run `delineator_download --basin {basin if basin is not None else 'NN'}` "
+            f"to fetch the data files,\n"
+            f"or visit {DATA_PAGE_URL} to download them manually,\n"
             f"or check your data directory: {config.data_dir}"
         )
         return None

@@ -22,7 +22,7 @@ The virtualenv is at `.venv/`. Use its tools directly (Windows layout):
 .venv\Scripts\pytest.exe tests/test_core.py::test_delineate_iceland_returns_watershed
 
 # Lint
-.venv\Scripts\ruff.exe check src/
+.venv\Scripts\ruff.exe check src/ tests/
 
 # Dependency hygiene (config in [tool.deptry] in pyproject.toml)
 .venv\Scripts\python.exe -m deptry .
@@ -34,8 +34,15 @@ The virtualenv is at `.venv/`. Use its tools directly (Windows layout):
 `[tool.pytest.ini_options]` in `pyproject.toml` skips tests marked `network` by default.
 Those download several GB into the default data directory; run them with
 `.venv\Scripts\pytest.exe -m network`.
-`[tool.ruff.lint]` pins ruff's classic default rules (`E4, E7, E9, F`), because
-ruff 0.17 widened its defaults.
+`[tool.ruff.lint]` selects ruff's classic default rules (`E4, E7, E9, F`) plus bugbear
+(`B`) and pyupgrade (`UP`), because ruff 0.17 widened its defaults. Blind-except
+(`BLE`) is left out on purpose: `delineate()` and the web app catch `Exception` to log
+a warning and return `None`.
+
+CI (`.github/workflows/tests.yml`) runs ruff (pinned to the local version, 0.17.6) and
+the default test suite on Ubuntu and Windows with Python 3.10 and 3.14. It needs no
+downloads, since the bundled Iceland data is in the repository. Keep tests portable:
+build paths from `Path` parts, never with backslashes.
 
 ### CLI entry points (defined in `pyproject.toml` [project.scripts], all map to `cli.py`)
 
@@ -62,9 +69,9 @@ listed in `constants.VALID_MEGABASINS`. Each megabasin needs four data files:
 - **Only megabasin 27 (Iceland) is bundled** in `src/delineator/data/`. All other
   regions download on first use via `pooch`, verified against SHA-256 hashes in
   `constants.HASHES`. Tests rely on the bundled Iceland data (coordinates ~64.7, -21.6).
-  The `.db`/`.tif` data files are gitignored, and hatchling drops VCS-ignored files from
-  the build; `[tool.hatch.build] artifacts = ["src/delineator/data/**"]` in `pyproject.toml`
-  is what forces the bundled Iceland data back into the wheel. Don't remove it.
+  The bundled data files (about 147 MB) are committed to git, so the wheel includes them;
+  `[tool.hatch.build] artifacts = ["src/delineator/data/**"]` in `pyproject.toml` keeps
+  them in it even if a .gitignore pattern ever matches them. Don't remove it.
   The data files are CC BY-NC-SA 4.0 (derived from MERIT Hydro and MERIT-Basins),
   not MIT, which is why `pyproject.toml` declares `license = "MIT AND CC-BY-NC-SA-4.0"`
   and lists `LICENSE-DATA` in `license-files`.
@@ -139,7 +146,7 @@ Pipeline steps in `core.delineate`:
    (`spatial._point_in_polygon_analysis`, with `search_dist` fallback for near-misses).
 3. Recursive-CTE query for all upstream comids (`queries.get_upstream_comids`), and —
    for multi-catchment watersheds — the hierarchical grouping query
-   (`queries.get_hiearchical_basins`, note the typo), both while the scoped basins
+   (`queries.get_hierarchical_basins`), both while the scoped basins
    DB connection is open.
 4. **High-res only** (`config.high_res`, on by default): split the home catchment at
    the outlet using raster methods (`merit_detailed._split_catchment`, backed by
@@ -189,10 +196,11 @@ Module map:
 - `smoothing.py` — optional output beautification (`config.smooth`): Catmull-Rom splines for
   rivers, Chaikin corner cutting for the watershed boundary. Runs last, after simplify/clean.
 - `data.py` / `download.py` — locating and fetching data files (pooch, hashes, stale-data warnings).
-- `constants.py` — megabasin IDs, pixel geometry, `HASHES`, `DATA_DIR_NAME`, `USE_SPATIALITE`.
+- `constants.py` — megabasin IDs, pixel geometry, `HASHES`, `DATA_DIR_NAME`.
 - `util.py` — `write_outputs` and geometry helpers. `validation.py` — CSV normalization.
 - `cli.py` — Click commands. `serve.py` — Flask web app.
-- `__init__.py`'s `__version__` must be kept in sync with the version in `pyproject.toml`.
+- `__init__.py`'s `__version__`, and the `version` in the README's BibTeX citation, must
+  be kept in sync with the version in `pyproject.toml`.
 
 ## `data_mgmt/` — offline data-prep pipeline (NOT shipped)
 
@@ -208,5 +216,8 @@ what forces a `DATA_DIR_NAME` bump and a new `HASHES` block.
 
 - Coordinate order is **(lat, lng)** in the public `delineate()` API, but shapely
   `Point`s are constructed `(lng, lat)`. Watch this at every boundary.
-- All geodata is EPSG:4326; areas are computed on the ellipsoid via `pyproj.Geod`.
+- All geodata is EPSG:4326. River lengths are geodesic (`pyproj.Geod`). Polygon areas
+  (`util._get_polygon_area`) come from a Lambert azimuthal equal-area projection on
+  WGS84, centered on the polygon; on MERIT's short pixel edges they match
+  `Geod.geometry_area_perimeter` and are a little faster for real watersheds.
 - Private helpers are underscore-prefixed and imported across modules by name.

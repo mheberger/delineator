@@ -13,7 +13,7 @@ and [MERIT-Basins](https://www.reachhydro.org/home/params/merit-basins). Feature
 
 - Near-global coverage (excludes Greenland, Antarctica, and some small islands).
 - Returns watershed, river network, and outlet points.
-- Ouput to multiple formats: GeoPackage, GeoJSON, Shapefile, KML, GeoParquet.
+- Output to multiple formats: GeoPackage, GeoJSON, Shapefile, KML, GeoParquet.
 - Includes a local web app for interactive exploration.
 - Bundled sample data for Iceland; other regions download automatically on first use.
 
@@ -75,10 +75,10 @@ You may also hit an execution policy error the first time:
 venv\Scripts\Activate.ps1 cannot be loaded because running scripts is disabled on this system.
 ```
 
-Fix with (one-time per session):
+Fix it, once for your user account, with:
 
 ```powershell
-powershellSet-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
+Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
 ```
 
 **Optional: GeoParquet output.** Writing `parquet` files needs the `pyarrow`
@@ -633,7 +633,7 @@ set DELINEATOR_DATA_DIR=D:\GIS\delineator_data
 ## Always review your results!
 
 **No automated watershed delineation software can replace human judgment. 
-visually inspect every watershed you create with this package. 
+Visually inspect every watershed you create with this package. 
 There is no guarantee the output is correct.**
 
 The good news is that many mistakes can be fixed by slightly adjusting the outlet coordinates 
@@ -728,9 +728,8 @@ aggregation levels:
 
 ![Nested basins](docs/nested_basins.jpg)
 
-For a more detailed description, see the manuscript: [Fast, accurate watershed delineation 
-with a hybrid of raster and vector methods]
-(https://mghydro.com/pages/Heberger_delineation_2025.pdf).
+For a more detailed description, see the manuscript: [Fast, accurate watershed delineation
+with a hybrid of raster and vector methods](https://mghydro.com/pages/Heberger_delineation_2025.pdf).
 
 
 ## Citation
@@ -744,7 +743,7 @@ homepage, this GitHub repository. Here's a BibTeX entry:
   title     = {delineator: Global Watershed Delineation with Python},
   year      = {2026},
   publisher = {GitHub},
-  version   = {2.1},
+  version   = {3.0.0},
   url       = {https://github.com/mheberger/delineator}
 }
 ```

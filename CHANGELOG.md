@@ -91,6 +91,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   https://source.coop/mghydro/delineator. If the
   server no longer has this release's copy of a file (it is missing, or its
   hash doesn't match), the warning now says to upgrade delineator.
+- A custom data directory (`data_dir` or `DELINEATOR_DATA_DIR`) that has its
+  own copies of Iceland's data files (megabasin 27) now uses them, as it
+  would for any other megabasin. Before, any data file whose name contained
+  "27" always came from the package. The bundled copy is still used when the
+  directory doesn't have the file, and always in the default data directory.
+- `delineator.queries.get_hiearchical_basins` is now spelled
+  `get_hierarchical_basins`.
 
 ### Fixed
 
@@ -259,6 +266,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   that isn't recognized now turns downloads off, with a warning. Spaces
   around `DELINEATOR_OUTPUT_DIR` are ignored, as they were for
   `DELINEATOR_DATA_DIR`.
+- The warning for a data file that is missing and can't be downloaded
+  now names the megabasin to download, as in
+  `delineator_download --basin 76`. It showed a garbled placeholder.
+- README: the PowerShell command that allows scripts to run, the link to
+  the manuscript, and the version in the BibTeX citation.
 
 
 ## [2.2.6] - 2026-11-22

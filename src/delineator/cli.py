@@ -140,7 +140,7 @@ def main(point, id, outlets_csv, data_dir, auto_download, high_res, output_dir,
         config = DelineatorConfig(**config_kwargs)
     except (ValueError, TypeError, ImportError) as e:
         # e.g. an unknown --output-format, or parquet without pyarrow installed
-        raise click.ClickException(str(e))
+        raise click.ClickException(str(e)) from e
 
     # Set the output directory (may not have been set by user)
     output_path = config.output_dir
@@ -152,7 +152,7 @@ def main(point, id, outlets_csv, data_dir, auto_download, high_res, output_dir,
         except OSError as e:
             raise click.ClickException(
                 f"Could not find or create the directory: {output_path} ({e}). No outputs written."
-            )
+            ) from e
 
     # Run watershed delineation, or flow path tracing
     success = _delineate_dataframe(outlets_df, config, flowpath=flowpath)
@@ -169,7 +169,7 @@ def delineator_dir():
     on the operating system, or the location in the DELINEATOR_DATA_DIR
     environment variable, if it is set. "Data files" is the folder the data
     files are actually in. For the default location, this is a version-named
-    subfolder of the data directory (e.g. v3/). For DELINEATOR_DATA_DIR, it is
+    subfolder of the data directory (e.g. v4/). For DELINEATOR_DATA_DIR, it is
     the same folder. The data for Iceland (megabasin 27) is bundled with the
     package and is not in either folder.
 

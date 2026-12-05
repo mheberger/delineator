@@ -22,7 +22,8 @@ logger = logging.getLogger(__name__)
 
 # Row and column steps to the next cell for each D8 code, in DIRMAP order:
 # N, NE, E, SE, S, SW, W, NW. Rows count down from the north.
-_D8_STEPS = dict(zip(DIRMAP, ((-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1))))
+_D8_STEPS = dict(zip(DIRMAP, ((-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1)),
+                     strict=True))
 
 # _trace_flow_path reads the rasters in windows reaching this many pixels past
 # the current cell on each side: about nine of the 256 x 256 tiles.
@@ -253,10 +254,10 @@ def _split_catchment(basin: int, lat: float, lng: float, catchment_poly: Polygon
     if fdir_path is None:
         logger.warning(f"Could not load flow direction raster: {fdir_file}")
         return None, None, None, None
-    logger.info("Loading flow direction raster from: {}".format(fdir_path))
+    logger.info(f"Loading flow direction raster from: {fdir_path}")
 
     if not os.path.isfile(fdir_path):
-        logger.warning("Could not find flow flow direction raster: {}".format(fdir_path))
+        logger.warning(f"Could not find flow direction raster: {fdir_path}")
         return None, None, None, None
 
     # Align the bounding box to the source raster's own pixel grid.

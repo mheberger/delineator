@@ -1,8 +1,8 @@
 """
-delineator 2.0: Global Watershed Delineation with Python and data from
+delineator: Global Watershed Delineation with Python and data from
 MERIT-Hydro and MERIT-Basins
 
-Matthew Heberger, major refactor in May 2026
+Matthew Heberger, with Claude code starting from version 2.0 in May 2026
 
 Formerly a collection of Python scripts, rewritten as a Python package
 
@@ -33,7 +33,7 @@ from delineator.constants import (
 from delineator.data import _find_data_file
 from delineator.util import _validate_outlet_coordinates, _close_holes, _get_polygon_area
 from delineator.spatial import _point_in_polygon_analysis
-from delineator.queries import get_upstream_comids, get_home_unit_catchment_geom_and_area, get_hiearchical_basins, \
+from delineator.queries import get_upstream_comids, get_home_unit_catchment_geom_and_area, get_hierarchical_basins, \
     get_upstream_geometries, get_rivers, get_upstream_area, get_downstream_reaches, _is_coastal_catchment, \
     _is_sink_catchment
 from delineator.merit_detailed import _split_catchment, _trace_flow_path
@@ -99,7 +99,7 @@ def _get_upstream_catchments(basins_db_conn: sqlite3.Connection, home_unit_catch
     upstream_unit_catchments = get_upstream_comids(basins_db_conn, int(home_unit_catchment))
     basins_dict = None
     if len(upstream_unit_catchments) > 1:
-        basins_dict = get_hiearchical_basins(basins_db_conn, upstream_unit_catchments[1:])
+        basins_dict = get_hierarchical_basins(basins_db_conn, upstream_unit_catchments[1:])
 
     if use_cache:
         # Store the comids as an int64 array: 8 bytes each, in one block. As a

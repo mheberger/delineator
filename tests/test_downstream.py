@@ -8,6 +8,7 @@ bundled Iceland data.
 import logging
 import sqlite3
 from contextlib import closing
+from itertools import pairwise
 
 import geopandas as gpd
 import pandas as pd
@@ -66,7 +67,7 @@ def test_get_downstream_comids_follows_nextdownid_to_the_mouth():
         comids = get_downstream_comids(conn, 27000798)
 
     assert comids == [27000798, 27000780, 27000744, 27000705]
-    for upper, lower in zip(comids, comids[1:]):
+    for upper, lower in pairwise(comids):
         assert _nextdownid(upper) == lower
     assert _nextdownid(comids[-1]) == 0
 
@@ -92,7 +93,7 @@ def test_trace_flow_path_stops_at_the_first_cell_on_a_reach():
     assert uparea_km2 >= MERIT_REACH_THRESHOLD_KM2
     assert coords[0] == (STEKKUR[1], STEKKUR[0])
     assert len(coords) == 6
-    for (x1, y1), (x2, y2) in zip(coords[1:], coords[2:]):
+    for (x1, y1), (x2, y2) in pairwise(coords[1:]):
         assert 0 < max(abs(x2 - x1), abs(y2 - y1)) <= PIXEL_DEG * 1.0001
 
 
@@ -120,7 +121,7 @@ def test_trace_flow_path_returns_none_far_offshore(caplog):
 
 def _assert_continuous(path_gdf):
     """Each segment starts where the previous one ends."""
-    for upper, lower in zip(path_gdf.geometry[:-1], path_gdf.geometry[1:]):
+    for upper, lower in pairwise(path_gdf.geometry):
         assert Point(upper.coords[-1]).distance(Point(lower.coords[0])) < 1e-9
 
 

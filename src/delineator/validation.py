@@ -125,12 +125,12 @@ def _validate_and_normalize_df(df: pd.DataFrame, allow_blank_id: bool = False) -
         for c in columns
     ]
     for field in sorted(REQUIRED_FIELDS):
-        sources = [orig for orig, new in zip(original_columns, renamed) if new == field]
+        sources = [orig for orig, new in zip(original_columns, renamed, strict=True) if new == field]
         if len(sources) > 1:
             _reject(f"CSV has more than one column for '{field}': {', '.join(sources)}. "
                     "Rename or remove all but one.")
             return None
-    rename_map = {c: new for c, new in zip(columns, renamed) if c != new}
+    rename_map = {c: new for c, new in zip(columns, renamed, strict=True) if c != new}
     df.columns = renamed
     if rename_map:
         logger.debug("Renamed columns: %s", rename_map)

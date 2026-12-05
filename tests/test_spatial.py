@@ -1,4 +1,5 @@
 import sqlite3
+import geopandas as gpd
 from delineator.spatial import _find_with_geopandas, _get_rtree_table, _point_in_polygon_analysis
 from shapely.geometry import Point
 from pathlib import Path
@@ -16,7 +17,7 @@ def test_find_with_geopandas():
     containment test. No search distance is passed, so only exact containment
     is tried. Note that shapely points are (lng, lat).
     """
-    dbfile = MYDIR / r"src\delineator\data\basins27.db"
+    dbfile = MYDIR / "src" / "delineator" / "data" / "basins27.db"
     conn = sqlite3.connect(dbfile)
     mypoint = Point(-21.004, 63.938)
     result = _find_with_geopandas(conn, mypoint, "l0_basins", "geometry", "comid", 1000)
@@ -31,7 +32,7 @@ def test_point_in_polygon_analysis():
     core.delineate calls it, with the default 10 km nearest-feature fallback
     switched on. A point inside a catchment must still give an exact match.
     """
-    dbfile = MYDIR / r"src\delineator\data\basins27.db"
+    dbfile = MYDIR / "src" / "delineator" / "data" / "basins27.db"
     conn = sqlite3.connect(dbfile)
     mypoint = Point(-21.004, 63.938)
     result = _point_in_polygon_analysis(conn, mypoint, "l0_basins", "geometry", "comid", 1000)
@@ -46,7 +47,7 @@ def test_find_bad_point():
     Iceland data and beyond the 10 km nearest-feature fallback. core.delineate
     relies on getting None here so it can log a warning and return no result.
     """
-    dbfile = MYDIR / r"src\delineator\data\basins27.db"
+    dbfile = MYDIR / "src" / "delineator" / "data" / "basins27.db"
     conn = sqlite3.connect(dbfile)
     mypoint = Point(-100.004, 73.938)
     result = _point_in_polygon_analysis(
@@ -65,15 +66,12 @@ def _megabasin_rows():
     Return (rowid, basin ID, shapely geometry) for every row in the bundled megabasins.db.
 
     The rowid is included because the R*Tree index refers to rows by rowid
-    (its pkid column), not by basin ID. Geometries are decoded from SpatiaLite
-    BLOBs the same way the package does at runtime, without loading SpatiaLite.
+    (its pkid column), not by basin ID. The file is read with geopandas, as
+    the package reads it at runtime; its FIDs are the rowids.
     """
-    import shapely
     from delineator.constants import MEGABASINS_DB_FILE
-    from delineator.queries import _spatialite_to_wkb
-    with sqlite3.connect(MEGABASINS_DB_FILE) as conn:
-        rows = conn.execute("SELECT rowid, basin, geometry FROM megabasins").fetchall()
-    return [(rowid, basin, shapely.from_wkb(_spatialite_to_wkb(blob))) for rowid, basin, blob in rows]
+    gdf = gpd.read_file(MEGABASINS_DB_FILE, layer="megabasins", fid_as_index=True)
+    return [(int(fid), int(basin), geom) for fid, basin, geom in zip(gdf.index, gdf["basin"], gdf.geometry, strict=True)]
 
 
 def test_megabasins_match_valid_list():

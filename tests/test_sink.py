@@ -19,12 +19,14 @@ from contextlib import closing
 import pytest
 from shapely.geometry import Point, box
 
-from delineator import core, trace_downstream
+from delineator import core, delineate, trace_downstream
 from delineator.data import _find_data_file
-from delineator.queries import (_is_coastal_catchment, _is_sink_catchment, get_rivers,
+from delineator.queries import (_is_coastal_catchment, _is_sink_catchment,
+                                get_home_unit_catchment_geom_and_area, get_rivers,
                                 get_upstream_area, get_upstream_comids)
 from delineator.settings import DelineatorConfig
 from delineator.spatial import _point_in_polygon_analysis
+from delineator.util import _get_polygon_area
 
 # A sink catchment COMID in Iceland's megabasin. No such catchment exists.
 FAKE_SINK = 27800001
@@ -72,7 +74,7 @@ def test_get_rivers_below_a_sink_catchment_counts_orders_from_the_largest_inflow
     assert rivers is not None
     assert sorted(rivers["comid"]) == sorted(expected["comid"])
     by_comid = expected.set_index("comid").geometry
-    for comid, geom in zip(rivers["comid"], rivers.geometry):
+    for comid, geom in zip(rivers["comid"], rivers.geometry, strict=True):
         assert geom.equals(by_comid[comid])
 
 
@@ -167,3 +169,47 @@ def test_trace_downstream_low_res_from_a_sink_catchment_returns_none(monkeypatch
     with caplog.at_level(logging.WARNING, logger="delineator.core"):
         assert trace_downstream(*OUTLET, DelineatorConfig(high_res=False)) is None
     assert "Sink unit catchments have no river reach" in caplog.text
+
+
+# ── delineate() from a real sink catchment (downloads data) ───
+
+# Sink catchment 76800001, on Hispaniola in megabasin 76, 0.33 km².
+# Two reaches end in its sink; their upstream areas, in km²:
+SINK_76 = 76800001
+SINK_76_AREA = 0.33
+SINK_76_INFLOWS = {76003477: 703.74, 76003647: 223.13}
+SINK_76_POINT = (18.56333, -71.98792)  # inside the sink catchment
+
+
+@pytest.mark.network
+@pytest.mark.parametrize("high_res", [True, False])
+def test_delineate_from_a_sink_catchment_returns_everything_that_drains_into_it(high_res):
+    """
+    delineate() from a sink catchment returns it and the catchments of the reaches that end in it.
+
+    Iceland, the bundled data, has no sinks, so this uses megabasin 76, whose
+    four data files (about 95 MB) download into the default data directory
+    on the first run. It is skipped unless you run `pytest -m network`.
+
+    A sink catchment has no reach of its own. In high-res mode the outlet
+    snaps to the sink cell, which drains both reaches; the watershed must not
+    be just the 0.33 km² sink catchment. The rivers are the reaches upstream,
+    with stream orders counted from the larger inflow (order 3).
+    """
+    config = DelineatorConfig(high_res=high_res)
+
+    watershed, rivers, outlets = delineate(*SINK_76_POINT, config)
+
+    assert watershed is not None
+    expected_area = SINK_76_AREA + sum(SINK_76_INFLOWS.values())
+    assert watershed["area_km2"].iloc[0] == pytest.approx(expected_area, abs=0.1)
+    assert _get_polygon_area(watershed.geometry.iloc[0]) == pytest.approx(expected_area, abs=0.5)
+
+    assert set(SINK_76_INFLOWS) <= set(rivers["comid"])
+    assert rivers["sorder"].max() == 3
+
+    if high_res:
+        sink_polygon, _ = get_home_unit_catchment_geom_and_area(
+            _find_data_file("basins76.db", config), SINK_76)
+        snapped = outlets.loc[outlets["type"] == "snapped"].geometry.iloc[0]
+        assert sink_polygon.contains(snapped)

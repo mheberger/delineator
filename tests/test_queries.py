@@ -13,7 +13,7 @@ from shapely import wkt
 
 import delineator.queries
 from delineator.data import _find_data_file, _get_data_dir
-from delineator.queries import (_line_parts, get_hiearchical_basins, get_rivers, get_upstream_area,
+from delineator.queries import (_line_parts, get_hierarchical_basins, get_rivers, get_upstream_area,
                                 get_upstream_comids)
 from delineator.settings import DelineatorConfig
 
@@ -26,7 +26,7 @@ def _iceland_basins_db():
     return _find_data_file("basins27.db", DelineatorConfig())
 
 
-def test_get_hiearchical_basins_partitions_the_upstream_catchments():
+def test_get_hierarchical_basins_partitions_the_upstream_catchments():
     """
     The grouped catchments cover every upstream unit catchment exactly once.
 
@@ -38,7 +38,7 @@ def test_get_hiearchical_basins_partitions_the_upstream_catchments():
     """
     with closing(sqlite3.connect(_iceland_basins_db())) as conn:
         upstream = get_upstream_comids(conn, ICELAND_LARGEST_OUTLET)[1:]
-        groups = get_hiearchical_basins(conn, upstream)
+        groups = get_hierarchical_basins(conn, upstream)
 
         covered = list(groups.get("L0", []))
         for level, ids in groups.items():
@@ -53,9 +53,9 @@ def test_get_hiearchical_basins_partitions_the_upstream_catchments():
     assert sorted(covered) == sorted(upstream)
 
 
-def test_get_hiearchical_basins_leaves_its_connection_reusable():
+def test_get_hierarchical_basins_leaves_its_connection_reusable():
     """
-    get_hiearchical_basins() can run twice on one connection and leaves no temp tables.
+    get_hierarchical_basins() can run twice on one connection and leaves no temp tables.
 
     It loads the upstream IDs into a temporary table for the query. That table
     must be dropped afterwards, so a second call on the same connection works
@@ -63,8 +63,8 @@ def test_get_hiearchical_basins_leaves_its_connection_reusable():
     """
     with closing(sqlite3.connect(_iceland_basins_db())) as conn:
         upstream = get_upstream_comids(conn, ICELAND_LARGEST_OUTLET)[1:]
-        first = get_hiearchical_basins(conn, upstream)
-        second = get_hiearchical_basins(conn, upstream)
+        first = get_hierarchical_basins(conn, upstream)
+        second = get_hierarchical_basins(conn, upstream)
         leftover_tables = conn.execute("SELECT name FROM sqlite_temp_master").fetchall()
 
     assert first == second

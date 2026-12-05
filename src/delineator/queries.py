@@ -1,6 +1,5 @@
 import logging
 import sqlite3
-import struct
 from collections import defaultdict
 from contextlib import closing
 import geopandas as gpd
@@ -13,7 +12,7 @@ from delineator.settings import DelineatorConfig
 
 logger = logging.getLogger(__name__)
 
-# SQLite page cache for get_hiearchical_basins(), in KiB: about four times what
+# SQLite page cache for get_hierarchical_basins(), in KiB: about four times what
 # the largest megabasin (56) needs. The cache grows only as pages are read.
 _HIERARCHY_CACHE_KIB = 32 * 1024
 
@@ -174,7 +173,7 @@ def get_downstream_reaches(comid: int, config: DelineatorConfig) -> gpd.GeoDataF
     return gdf.iloc[gdf["comid"].map(position).argsort()].reset_index(drop=True)
 
 
-def get_hiearchical_basins(conn: sqlite3.Connection, upstream_catchment_list: list[int]) -> dict:
+def get_hierarchical_basins(conn: sqlite3.Connection, upstream_catchment_list: list[int]) -> dict:
     """
     Group upstream unit catchments into the largest pre-aggregated catchments.
 
@@ -349,48 +348,6 @@ def get_home_unit_catchment_geom_and_area(db_path: str, unit_catchment: int) -> 
     return multi_poly, area
 
 
-def _spatialite_to_wkb(blob: bytes) -> bytes:
-    """
-    Convert an uncompressed XY SpatiaLite Polygon or MultiPolygon BLOB to WKB.
-
-    A SpatiaLite BLOB is a 39-byte header (start byte 0x00, byte order, SRID,
-    MBR, marker 0x7C), then the geometry type and body, then an end byte 0xFE.
-    The body is laid out as in WKB, except that each part of a collection
-    starts with a 0x69 marker where WKB has a byte-order byte. Raises
-    ValueError for anything else (compressed, Z/M, or other geometry types).
-    """
-    if len(blob) < 44 or blob[0] != 0x00 or blob[38] != 0x7C or blob[-1] != 0xFE:
-        raise ValueError("not a SpatiaLite geometry BLOB")
-    byte_order = blob[1]
-    fmt = "<i" if byte_order == 1 else ">i"
-    body = blob[39:-1]
-    geom_type = struct.unpack_from(fmt, body, 0)[0]
-    if geom_type == 3:
-        return bytes([byte_order]) + body
-    if geom_type != 6:
-        raise ValueError(f"unsupported SpatiaLite geometry type {geom_type}")
-
-    n_parts = struct.unpack_from(fmt, body, 4)[0]
-    out = bytearray([byte_order])
-    out += body[:8]  # type, number of polygons
-    pos = 8
-    for _ in range(n_parts):
-        if body[pos] != 0x69 or struct.unpack_from(fmt, body, pos + 1)[0] != 3:
-            raise ValueError("malformed SpatiaLite MultiPolygon")
-        start = pos + 5  # past the marker and the part's type
-        n_rings = struct.unpack_from(fmt, body, start)[0]
-        end = start + 4
-        for _ in range(n_rings):
-            n_points = struct.unpack_from(fmt, body, end)[0]
-            end += 4 + 16 * n_points  # XY doubles
-        out.append(byte_order)
-        out += body[pos + 1:end]
-        pos = end
-    if pos != len(body):
-        raise ValueError("malformed SpatiaLite MultiPolygon")
-    return bytes(out)
-
-
 def get_upstream_area(home_unit_catchment: int, config: DelineatorConfig) -> float | None:
     """
     Get the total drainage area at the outlet of a unit catchment.
@@ -503,7 +460,7 @@ def get_upstream_geometries(db_path: str, basins_dict: dict) -> list:
         Path to the basin database.
     basins_dict : dict[str, list[int]]
         Catchment IDs keyed by level name (``'L0'`` to ``'L4'``), as returned
-        by ``get_hiearchical_basins``. For example::
+        by ``get_hierarchical_basins``. For example::
 
             {
                 'L2': [23014809, 23014837, 23014870, 23014919],
