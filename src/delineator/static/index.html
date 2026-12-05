@@ -920,7 +920,9 @@ function showFlowpath(lat, lng, data) {
 
 // ── Click: delineate or trace ─────────────────────────────────────────────
 map.on('click', async (e) => {
-  const { lat, lng } = e.latlng;
+  // wrap() keeps longitude in [-180, 180] after panning across the
+  // antimeridian, where the map shows another copy of the world
+  const { lat, lng } = e.latlng.wrap();
   const thisTask = task;
   const seq = ++requestSeq;
 

@@ -235,6 +235,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   several threads, as the web app does. One request could evict an entry
   that another had just found, which then failed with a `KeyError`.
 - The web app:
+  - Clicks now work after panning across the antimeridian, where the map
+    shows another copy of the world. Their longitudes were outside
+    -180 to 180, so the server rejected them.
   - "River reaches returned" was one short: 10 for 11 reaches, and 0 for
     a watershed with one.
   - A watershed without an area (`calc_area=False`) made the page report
