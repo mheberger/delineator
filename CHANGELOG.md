@@ -169,6 +169,30 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   with A's rivers and outlets. `write_outputs` now replaces the file. Code
   that called it more than once to add layers to one GeoPackage must now
   write them all in one call.
+- `delineate --csv` read a column synonym such as `comid`, `x` or `y` as
+  `id`, `lon` or `lat` even when the CSV also had that column, which gave
+  two columns of the same name. With `id` and `comid`, it crashed with an
+  `AttributeError`; with `x`, `y`, `lat` and `lon`, every point failed. A
+  synonym is now used only when the standard column is missing, and two
+  synonyms for one missing column (`latitude` and `lat_dd`) are an error.
+- `delineate --csv` accepted rows with a blank `id`. All of them wrote to
+  `watershed_nan.gpkg`, each replacing the last. A blank `id` is now an
+  error that gives its line number. Rows that are entirely empty, as at the
+  end of some spreadsheet exports, are skipped.
+- `delineate --csv` now names the output files with each `id` exactly as
+  the CSV writes it. A CSV with only `id`, `lat` and `lon` columns and
+  numeric ids wrote `watershed_6401070.0.gpkg` instead of
+  `watershed_6401070.gpkg`; a blank among the ids did the same with any
+  other columns. A USGS gage number such as `01646500` lost its leading
+  zero, and an `id` of `NA` or `null` was read as blank.
+- An `id` with a character that can't be in a file name failed when its
+  outputs were written, with a warning that blamed a file open in another
+  program. On Windows, an `id` with a colon such as `USGS:123` wrote the
+  GeoPackage into a hidden NTFS stream of a file named `watershed_USGS`.
+  Ids with `< > : " / \ | ? *` or control characters are now rejected
+  before any delineation, on every platform.
+- Ids that differ only in case, such as `A` and `a`, are now rejected as
+  duplicates. On Windows and macOS their output files were the same files.
 
 
 ## [2.2.6] - 2026-11-22

@@ -275,7 +275,10 @@ Other options in the [Configuration reference](#configuration-reference) below a
 available only from Python, through `DelineatorConfig`.
 
 For batch delineation, the CSV file must contain at minimum `id`, `lat`, and `lon` columns.
-Other columns are OK but will be ignored by the script. Example CSV file:
+Other columns are OK but will be ignored by the script. Common synonyms such as `latitude`,
+`lng` or `site_id` are accepted when the CSV has no column by the standard name. Each `id`
+names its output files, so it must be present, unique (ignoring case), and free of the
+characters `< > : " / \ | ? *`. Example CSV file:
 
 ```
 id,lat,lon,name

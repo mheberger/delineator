@@ -10,7 +10,7 @@ from delineator.core import delineate, downloader, trace_downstream
 from delineator.settings import DelineatorConfig, _resolve_default_data_dir
 from delineator.util import write_outputs
 from delineator.constants import DATA_DIR_NAME, VALID_MEGABASINS
-from delineator.validation import _validate_and_normalize_df
+from delineator.validation import _read_outlets_csv, _validate_and_normalize_df
 from delineator.serve import serve
 
 logger = logging.getLogger(__name__)
@@ -98,10 +98,10 @@ def main(point, id, outlets_csv, data_dir, auto_download, high_res, output_dir,
         outlets_df = pd.DataFrame([{"id": id, "lat": lat, "lon": lon}])
     else:
         # click.Path(exists=True) has already checked that the file exists
-        outlets_df = pd.read_csv(outlets_csv)
+        outlets_df = _read_outlets_csv(outlets_csv)
 
-    # Validate input
-    outlets_df = _validate_and_normalize_df(outlets_df)
+    # Validate input. A single point needs no id: its outputs are named without one.
+    outlets_df = _validate_and_normalize_df(outlets_df, allow_blank_id=bool(point))
     if outlets_df is None:
         raise click.ClickException("Invalid input. See above for details.")
 
@@ -225,7 +225,9 @@ def _delineate_dataframe(outlets_df, config: DelineatorConfig, flowpath: bool = 
 
     """
     num_outputs_written = 0
-    for _, row in outlets_df.iterrows():
+    # Not iterrows(): its rows are Series of one dtype, so a numeric id beside
+    # float coordinates came out as a float, and 101 named watershed_101.0.gpkg
+    for row in outlets_df.to_dict("records"):
         lat, lon = row["lat"], row["lon"]
         id = row["id"]
         if flowpath:

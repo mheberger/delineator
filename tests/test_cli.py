@@ -192,6 +192,50 @@ def test_main_rejects_csv_without_required_columns(tmp_path):
     assert "Invalid input" in result.output
 
 
+@pytest.mark.parametrize("csv_text", [
+    "id,lat,lon\n,64.71072,-21.60337\n,64.69229,-21.41046\n",
+    "id,lat,lon\nRiver A/B,64.71072,-21.60337\n",
+])
+def test_main_rejects_csv_with_bad_ids_before_delineating(fake_delineation, tmp_path, csv_text):
+    """A CSV with blank ids, or one that can't be in a file name, fails before any delineation."""
+    csv_path = tmp_path / "outlets.csv"
+    csv_path.write_text(csv_text)
+
+    result = CliRunner().invoke(main, ["--csv", str(csv_path), "--output-dir", str(tmp_path / "output")])
+
+    assert result.exit_code == 1
+    assert "Invalid input" in result.output
+    assert fake_delineation == []
+
+
+def test_main_csv_ids_name_outputs_exactly_as_written(fake_delineation, monkeypatch, tmp_path):
+    """
+    The ids that name the output files are the CSV's text, with no ".0" and no lost leading zeros.
+
+    Before 3.0.0, a CSV with only id, lat and lon wrote watershed_6401070.0.gpkg,
+    because iterrows() turned each row's int id into a float like its
+    coordinates, and pandas read the gage number 01646500 as 1646500.
+    """
+    csv_path = tmp_path / "outlets.csv"
+    csv_path.write_text("id,lat,lon\n6401070,64.71072,-21.60337\n01646500,64.69229,-21.41046\n")
+    ids = []
+    monkeypatch.setattr(delineator.cli, "write_outputs", lambda *args, **kwargs: ids.append(kwargs["id"]))
+
+    result = CliRunner().invoke(main, ["--csv", str(csv_path), "--output-dir", str(tmp_path / "output")])
+
+    assert result.exit_code == 0, result.output
+    assert ids == ["6401070", "01646500"]
+    assert len(fake_delineation) == 2
+
+
+def test_main_point_without_id_is_delineated(fake_delineation, tmp_path):
+    """--point needs no --id: the blank id that the CLI passes on is allowed."""
+    result = CliRunner().invoke(main, ["--point", *ICELAND_POINT, "--output-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.output
+    assert len(fake_delineation) == 1
+
+
 def test_main_exits_with_error_when_no_watershed_is_delineated(tmp_path):
     """
     delineate exits with status 1 when none of the outlets can be delineated.
