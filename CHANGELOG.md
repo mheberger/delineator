@@ -198,6 +198,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   returned a one-pixel watershed of 0.0 km² at the point itself, without a
   warning. It now fails with a warning that says why: with snapping off, the
   outlet is used as given, and there is no watershed there.
+- Making a `DelineatorConfig` no longer creates directories. Without an
+  `output_dir`, it made an empty `output` folder in the working directory,
+  so `delineate()`, `trace_downstream()`, `downloader()`,
+  `delineator_download` and every click in the web app left one behind; in
+  a working directory where it couldn't be made, they all failed. It also
+  created the data directory, and `delineate --data-dir` or
+  `delineator_download --data-dir` with a path that couldn't be made
+  crashed with a traceback. The output directory is now created when
+  outputs are written, and the data directory when the first file is
+  downloaded; if that fails, the download fails with a warning.
 
 
 ## [2.2.6] - 2026-11-22

@@ -102,6 +102,41 @@ def test_download_data_for_bundled_iceland_data_succeeds(tmp_path):
     assert "accum27.tif" in result.output
 
 
+def test_download_data_reports_a_data_dir_that_cant_be_made(monkeypatch, tmp_path):
+    """
+    delineator_download with a --data-dir that can't be created fails with an error, not a traceback.
+
+    A file stands in the way of the directory, so the download fails before
+    any network access.
+    """
+    monkeypatch.setenv("DELINEATOR_AUTO_DOWNLOAD", "1")
+    blocker = tmp_path / "a_file"
+    blocker.write_text("")
+
+    result = CliRunner().invoke(delineator_download, ["--basin", "11", "--data-dir", str(blocker / "data")])
+
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit), result.exception
+    assert "Could not find or download" in result.output
+
+
+def test_main_does_not_need_a_data_dir_for_the_bundled_iceland_data(tmp_path):
+    """
+    delineate with a --data-dir that can't be created still delineates Iceland from the bundled data.
+
+    The data directory is only created to download into. Before 3.0.0,
+    DelineatorConfig created it, and the CLI crashed with a traceback.
+    """
+    blocker = tmp_path / "a_file"
+    blocker.write_text("")
+
+    result = CliRunner().invoke(main, ["--point", *ICELAND_POINT, "--data-dir", str(blocker / "data"),
+                                       "--output-dir", str(tmp_path / "output")])
+
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "output" / "watershed.gpkg").exists()
+
+
 def test_download_data_rejects_invalid_basin(tmp_path):
     """
     delineator_download with an ID that isn't a megabasin fails with a usage error.

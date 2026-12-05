@@ -105,7 +105,13 @@ def _download_file(relative_path: str, config: DelineatorConfig) -> Path | None:
         return None
 
     dest = _local_path(relative_path, config)
-    dest.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        # The first download creates the data directory
+        dest.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        logger.warning(f"Could not create the data directory {dest.parent}, so {relative_path} "
+                       f"can't be downloaded: {exc}")
+        return None
     known_hash = HASHES[relative_path]
 
     # Hosts that don't have this release's copy of the file

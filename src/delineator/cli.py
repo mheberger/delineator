@@ -193,7 +193,7 @@ def delineator_download(basin, data_dir):
     Exits with status 1 if any of the files could not be found or downloaded.
     """
     # Leave data_dir as None for the default, so the files go in its version
-    # subfolder. DelineatorConfig creates the directory if it doesn't exist.
+    # subfolder. The first download creates the directory if it doesn't exist.
     paths = downloader(int(basin), data_dir)
     missing = [name for name, path in (paths or {}).items() if path is None]
     if paths is None or missing:

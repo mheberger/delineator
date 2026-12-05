@@ -65,12 +65,11 @@ def _resolve_default_data_dir() -> tuple[Path, bool]:
 
 
 def _default_output_dir() -> Path:
+    # Not created here: write_outputs creates it when it writes something.
     custom = os.environ.get("DELINEATOR_OUTPUT_DIR")
     if custom:
         return Path(custom).expanduser()
-    output_dir = Path.cwd() / "output"
-    output_dir.mkdir(parents=True, exist_ok=True)
-    return output_dir
+    return Path.cwd() / "output"
 
 
 @dataclass
@@ -150,8 +149,8 @@ class DelineatorConfig:
         DEFAULT = True.
 
     output_dir : Path or str
-        Directory where `write_outputs` saves the output files. Created if it
-        does not exist.
+        Directory where `write_outputs` saves the output files. Created when
+        `write_outputs` first writes to it, not when the config is made.
         DEFAULT = the DELINEATOR_OUTPUT_DIR environment variable if set,
         otherwise an "output" folder in the current working directory.
 
@@ -361,13 +360,14 @@ class DelineatorConfig:
         that directory. For the managed default they live in a version-named
         subfolder (DATA_DIR_NAME) so data updates land in a fresh folder; see
         download._local_path and data._warn_stale_data.
+
+        The directory isn't created here: download._download_file creates it
+        when it first downloads a file. Making a config has no side effects.
         """
         if self.data_dir is not None:
             self.custom_data_dir = True
             self.data_dir = self._coerce_path(self.data_dir, "data_dir")
-            self.data_dir.mkdir(parents=True, exist_ok=True)
             return
 
         self.data_dir, self.custom_data_dir = _resolve_default_data_dir()
-        self.data_dir.mkdir(parents=True, exist_ok=True)
         

@@ -19,6 +19,29 @@ from delineator.util import (
 )
 
 
+def test_delineator_config_creates_no_directories(monkeypatch, tmp_path):
+    """
+    Making a DelineatorConfig creates neither the output nor the data directory.
+
+    Before 3.0.0, DelineatorConfig() made an output folder in the working
+    directory, so delineate() and every click in the web app left one behind,
+    and they failed where it couldn't be made. It also made the data
+    directory, given or from DELINEATOR_DATA_DIR. write_outputs and the first
+    download now create them.
+    """
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("DELINEATOR_OUTPUT_DIR", raising=False)
+    monkeypatch.setenv("DELINEATOR_DATA_DIR", str(tmp_path / "env_data"))
+
+    default = DelineatorConfig()
+    given = DelineatorConfig(data_dir=tmp_path / "data", output_dir=tmp_path / "out")
+
+    assert default.output_dir == tmp_path / "output"
+    assert default.data_dir == tmp_path / "env_data"
+    assert given.data_dir == tmp_path / "data"
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_delineator_config_coerces_string_paths_and_normalizes_output_format(tmp_path):
     """
     DelineatorConfig converts its inputs to standard types.

@@ -687,6 +687,26 @@ def _download_with_fake_hosts(monkeypatch, tmp_path, outcomes):
     return download._download_file("basins11.db", config), tried
 
 
+def test_download_fails_with_a_warning_when_the_data_dir_cant_be_made(tmp_path, caplog):
+    """
+    If the data directory can't be created, the download returns None with a warning.
+
+    DelineatorConfig no longer creates the data directory, so the first
+    download does. It must not raise: delineate() returns None on failure.
+    A file stands in the way of the directory here, so no network is used.
+    """
+    import delineator.download as download
+    blocker = tmp_path / "a_file"
+    blocker.write_text("")
+    config = DelineatorConfig(data_dir=blocker / "data", auto_download=True)
+
+    with caplog.at_level(logging.WARNING):
+        result = download._download_file("basins11.db", config)
+
+    assert result is None
+    assert "Could not create the data directory" in caplog.text
+
+
 def test_download_tries_the_next_host_when_one_fails(monkeypatch, tmp_path, caplog):
     """
     If a host fails, _download_file tries the next one in DATA_URLS.
