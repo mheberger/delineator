@@ -209,7 +209,9 @@ class DelineatorConfig:
         Instead, it will use the coordinates provided by the user. This is
         provided as an alternative to the built-in pour-point snapping function
         for testing or for those who wish to implement a custom snapping routine.
-        Most users should leave this option set to True for good results.
+        An outlet outside every unit catchment, which ``search_dist`` matched to
+        the nearest one, then has no watershed, and delineation fails with a
+        warning. Most users should leave this option set to True for good results.
         DEFAULT = True.
 
     stream_threshold_km2 : float

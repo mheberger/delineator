@@ -147,6 +147,19 @@ def _snap_to_stream(streams: np.ndarray, affine, lat: float, lng: float,
 logging.getLogger("rasterio._env").setLevel(logging.ERROR)
 
 
+def _outlet_cell(grid: Grid, shape: tuple[int, int], lat: float, lng: float) -> tuple[int, int] | None:
+    """
+    The (row, col) of the window cell that contains the outlet, or None if
+    the outlet is outside the window. pysheds' nearest_cell doesn't check
+    this: it returns indices past the edge, or negative ones.
+    """
+    col, row = grid.nearest_cell(lng, lat, snap='center')
+    nrows, ncols = shape
+    if not (0 <= row < nrows and 0 <= col < ncols):
+        return None
+    return row, col
+
+
 def _is_on_mainstem(grid: Grid, acc, lat: float, lng: float) -> bool:
     """
     Decide whether the outlet is on its unit catchment's river reach, and so
@@ -176,10 +189,10 @@ def _is_on_mainstem(grid: Grid, acc, lat: float, lng: float) -> bool:
     lat, lng : float
         Outlet coordinates, as passed to grid.catchment with snap='center'.
     """
-    col, row = grid.nearest_cell(lng, lat, snap='center')
-    nrows, ncols = acc.shape
-    if not (0 <= row < nrows and 0 <= col < ncols):
+    cell = _outlet_cell(grid, acc.shape, lat, lng)
+    if cell is None:
         return False
+    row, col = cell
     cell_area_km2 = float(pixel_area(lat, abs(acc.affine.e), abs(acc.affine.a)))
     return float(acc[row, col]) * cell_area_km2 >= MERIT_REACH_THRESHOLD_KM2
 
@@ -415,6 +428,21 @@ def _split_catchment(basin: int, lat: float, lng: float, catchment_poly: Polygon
             return None, None, None, None
     else:
         lat_snap, lng_snap = lat, lng
+        # search_dist may have matched a unit catchment that doesn't contain
+        # the outlet, which is offshore or in a gap between catchments. Outside
+        # the catchment the flow directions were masked to 0, so pysheds would
+        # return the outlet's own cell: a one-pixel watershed of 0 km².
+        # Snapping moves the outlet into the catchment; without it, there is
+        # no watershed at the point as given.
+        cell = _outlet_cell(grid, mymask.shape, lat, lng)
+        if cell is None or not mymask[cell]:
+            logger.warning(
+                f"The outlet {lat:.5f}, {lng:.5f} is outside every unit catchment. It was matched "
+                f"to the nearest one within search_dist = {config.search_dist:.4g} km, but "
+                f"with snapping=False the outlet is used as given, and there is no "
+                f"watershed there. Move the outlet onto land, or set snapping=True."
+            )
+            return None, None, None, None
 
     # Does the flow from the upstream unit catchments reach this outlet?
     # A point snapped with a threshold of at least the reach threshold already

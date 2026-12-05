@@ -193,6 +193,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   before any delineation, on every platform.
 - Ids that differ only in case, such as `A` and `a`, are now rejected as
   duplicates. On Windows and macOS their output files were the same files.
+- With `snapping=False`, an outlet outside every unit catchment, such as a
+  point just offshore that `search_dist` matched to the nearest catchment,
+  returned a one-pixel watershed of 0.0 km² at the point itself, without a
+  warning. It now fails with a warning that says why: with snapping off, the
+  outlet is used as given, and there is no watershed there.
 
 
 ## [2.2.6] - 2026-11-22

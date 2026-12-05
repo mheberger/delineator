@@ -216,6 +216,32 @@ def test_delineate_clipped_reach_is_lines_only(tmp_path):
     assert (tmp_path / "rivers_x.shp").exists()
 
 
+# Just offshore of east Iceland: outside every unit catchment, about 100 m
+# from the coastal unit catchment 27900323, which search_dist matches.
+OFFSHORE_OUTLET = (64.5759, -14.5806)
+
+
+def test_delineate_offshore_outlet_without_snapping_fails(tmp_path, caplog):
+    """
+    With snapping off, an outlet outside every unit catchment has no watershed.
+
+    search_dist matches the nearest catchment, but the outlet is used as given,
+    and outside the catchment the flow directions are masked to 0. Before
+    3.0.0, pysheds then returned the outlet's own cell, a one-pixel watershed
+    of 0.0 km², without a warning. With snapping on, the outlet moves into
+    the catchment and is delineated.
+    """
+    config = DelineatorConfig(snapping=False, output_dir=tmp_path)
+    with caplog.at_level(logging.WARNING):
+        result = delineate(*OFFSHORE_OUTLET, config)
+
+    assert result == (None, None, None)
+    assert "outside every unit catchment" in caplog.text
+
+    watershed_gdf, _, _ = delineate(*OFFSHORE_OUTLET, DelineatorConfig(output_dir=tmp_path))
+    assert watershed_gdf.iloc[0]["area_km2"] > 1
+
+
 def test_delineate_threshold_above_catchment_drainage_fails_to_snap(tmp_path, caplog):
     """
     A stream threshold larger than anything in the home catchment is not lowered.
