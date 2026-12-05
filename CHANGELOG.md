@@ -85,10 +85,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   the outlet snaps to the cell with the largest drainage area within
   `search_dist` instead, and a warning says so. Its watershed has an
   `area_km2`, and never any rivers.
-- Data files now download from a folder for each data version, for example
-  `https://mghydro.com/watersheds/data/v4/basins62.db`. Publishing new data
-  no longer changes the files that older releases download, which would make
-  them fail their hash checks.
+- Data files now download from Source Cooperative,
+  `https://data.source.coop/mghydro/delineator/`, instead of mghydro.com. You
+  can also browse and download them at
+  https://source.coop/mghydro/delineator. If the
+  server no longer has this release's copy of a file (it is missing, or its
+  hash doesn't match), the warning now says to upgrade delineator.
 
 ### Fixed
 

@@ -3,7 +3,7 @@ Functions for managing delineator data files.
 Specifically, this handles finding the correct data files for a given megabasin.
 
 Basin 27 (Iceland) is bundled with the package, and other data files are downloaded
-from the author's website as needed.
+from Source Cooperative (https://source.coop/mghydro/delineator) as needed.
 
 Data files are stored in a system default data directory, which is platform-dependent.
 
@@ -16,7 +16,7 @@ import logging
 import re
 from importlib.resources import files
 from pathlib import Path
-from delineator.download import BASE_URL, _download_file, _local_path
+from delineator.download import DATA_PAGE_URL, _download_file, _local_path
 from delineator.settings import DelineatorConfig, _resolve_default_data_dir
 from delineator.constants import DATA_DIR_NAME
 
@@ -129,7 +129,7 @@ def _find_data_file(relative_path: str, config: DelineatorConfig) -> Path | None
             f"Data file not found: {relative_path}\n"
             f"and could not be downloaded. \n"
             f"Run `delineator_download --basin ##`'` to fetch required data files, \n"
-            f"or visit {BASE_URL} to download them manually, \n"
+            f"or visit {DATA_PAGE_URL} to download them manually, \n"
             f"or check your data directory: {config.data_dir}"
         )
         return None

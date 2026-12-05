@@ -6,6 +6,7 @@ from contextlib import closing
 from pathlib import Path
 import pandas as pd
 import pytest
+import requests
 import shapely
 
 import delineator.core
@@ -591,18 +592,100 @@ def test_downloader_default_data_dir_is_versioned(monkeypatch, tmp_path):
     assert all(p.parent == tmp_path / DATA_DIR_NAME for p in paths)
 
 
-def test_download_url_has_the_data_version_folder():
+def test_download_url_is_on_source_cooperative():
     """
-    Data files download from the server folder named after DATA_DIR_NAME.
+    Data files download from the delineator product on Source Cooperative.
 
-    Each data version lives in its own folder on the server, so publishing new
-    data doesn't change the files an older release downloads (and checks
-    against its own HASHES).
+    The files are all in one folder there, with no folder per data version.
     """
-    from delineator.constants import DATA_DIR_NAME
     from delineator.download import _remote_url
 
-    assert _remote_url("basins62.db") == f"https://mghydro.com/watersheds/data/{DATA_DIR_NAME}/basins62.db"
+    assert _remote_url("basins62.db") == "https://data.source.coop/mghydro/delineator/basins62.db"
+
+
+def _http_error(status):
+    """An HTTPError like the one pooch raises when a server answers with this status."""
+    response = requests.Response()
+    response.status_code = status
+    return requests.HTTPError(f"{status} Error", response=response)
+
+
+def _download_with_fake_hosts(monkeypatch, tmp_path, outcomes):
+    """
+    Run _download_file("basins11.db") against fake hosts, without network access.
+
+    outcomes maps each fake host's base URL, in the order to try them, to what
+    pooch.retrieve does there: raise the exception given, or succeed if None.
+    Returns the result and the URLs tried, in order.
+    """
+    import delineator.download as download
+    tried = []
+
+    def fake_retrieve(url, known_hash, fname, path, progressbar):
+        tried.append(url)
+        outcome = outcomes[url.removesuffix("basins11.db")]
+        if outcome is not None:
+            raise outcome
+        return str(Path(path) / fname)
+
+    monkeypatch.setattr(download, "DATA_URLS", tuple(outcomes))
+    monkeypatch.setattr(download, "_get_remote_file_size", lambda url: None)
+    monkeypatch.setattr(download.pooch, "retrieve", fake_retrieve)
+    config = DelineatorConfig(data_dir=tmp_path, auto_download=True)
+    return download._download_file("basins11.db", config), tried
+
+
+def test_download_tries_the_next_host_when_one_fails(monkeypatch, tmp_path, caplog):
+    """
+    If a host fails, _download_file tries the next one in DATA_URLS.
+
+    The first fake host answers with a server error and the second serves the
+    file, so the file must come from the second. A server error doesn't mean
+    the data is out of date, so nothing says to upgrade.
+    """
+    with caplog.at_level(logging.WARNING):
+        result, tried = _download_with_fake_hosts(monkeypatch, tmp_path, {
+            "https://a.example/": _http_error(503),
+            "https://b.example/": None,
+        })
+
+    assert tried == ["https://a.example/basins11.db", "https://b.example/basins11.db"]
+    assert result == tmp_path / "basins11.db"
+    assert "pip install --upgrade" not in caplog.text
+
+
+@pytest.mark.parametrize("error", [
+    _http_error(404),
+    _http_error(410),
+    ValueError("SHA256 hash of downloaded file (x) does not match the known hash: expected a but got b."),
+], ids=["404", "410", "hash mismatch"])
+def test_download_says_to_upgrade_when_the_server_has_other_data(monkeypatch, tmp_path, caplog, error):
+    """
+    When no host has this release's copy of a file, the warning says to upgrade delineator.
+
+    The files on Source are all in one folder. When new data replaces them, an
+    older release finds its files gone (404 or 410) or different (pooch's hash
+    check fails). Upgrading is then the fix, and the warning must say so.
+    """
+    with caplog.at_level(logging.WARNING):
+        result, _ = _download_with_fake_hosts(monkeypatch, tmp_path, {"https://a.example/": error})
+
+    assert result is None
+    assert "pip install --upgrade delineator" in caplog.text
+
+
+def test_download_does_not_say_to_upgrade_after_a_network_error(monkeypatch, tmp_path, caplog):
+    """
+    A failed connection says nothing about the data's version, so the warning doesn't say to upgrade.
+    """
+    with caplog.at_level(logging.WARNING):
+        result, _ = _download_with_fake_hosts(monkeypatch, tmp_path, {
+            "https://a.example/": requests.ConnectionError("no route to host"),
+        })
+
+    assert result is None
+    assert "Failed to download basins11.db" in caplog.text
+    assert "pip install --upgrade" not in caplog.text
 
 
 def test_stale_data_warning_lists_older_version_folders(monkeypatch, tmp_path, capsys):

@@ -4,4 +4,4 @@ from .settings import DelineatorConfig as DelineatorConfig
 from .util import write_outputs as write_outputs
 from .serve import serve as serve
 
-__version__ = "2.3.0"
+__version__ = "3.0.0"

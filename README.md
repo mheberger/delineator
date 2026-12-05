@@ -608,9 +608,9 @@ delineator_download --basin 62    # e.g. basin 62 = Amazon
 delineator_dir                    # show the data directory location
 ```
 
-You can also download these datasets manually by visiting:
-[https://mghydro.com/watersheds/data/v4/](https://mghydro.com/watersheds/data/v4/),
-the folder for data version v4, which this release uses.
+The data files are hosted on Source Cooperative. You can also download them
+manually by visiting
+[https://source.coop/mghydro/delineator](https://source.coop/mghydro/delineator).
 
 Some regional datasets are up to 3 GB, so pre-downloading is recommended for 
 large basins.
@@ -618,10 +618,10 @@ large basins.
 Override the default data directory with an environment variable:
 ```bash
 # macOS/Linux
-export DELINEATOR_DATADIR=~/gis/delineator_data
+export DELINEATOR_DATA_DIR=~/gis/delineator_data
 
 # Windows
-set DELINEATOR_DATADIR=D:\GIS\delineator_data
+set DELINEATOR_DATA_DIR=D:\GIS\delineator_data
 ```
 
 

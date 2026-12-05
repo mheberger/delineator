@@ -16,10 +16,21 @@ from delineator.settings import DelineatorConfig
 
 logger = logging.getLogger(__name__)
 
-# Each data version has its own folder on the server, named like the local
-# folder (DATA_DIR_NAME). Publishing new data then leaves older releases
-# downloading the files that match their HASHES.
-BASE_URL = f"https://mghydro.com/watersheds/data/{DATA_DIR_NAME}/"
+# The data files are hosted on Source Cooperative, in the product
+# mghydro/delineator, and served over HTTPS by its data proxy. The hosts are
+# tried in order; to add a mirror, append its base URL. Every host must serve
+# the files that match HASHES.
+#
+# All the files are in one folder, with no folder per data version. When new
+# data replaces them, an older release's downloads fail its hash checks, and
+# _download_file tells the user to upgrade.
+DATA_URLS = (
+    "https://data.source.coop/mghydro/delineator/",
+)
+BASE_URL = DATA_URLS[0]
+
+# The product's web page, for browsing and downloading the files by hand
+DATA_PAGE_URL = "https://source.coop/mghydro/delineator"
 
 
 def _local_path(relative_path: str, config: DelineatorConfig) -> Path:
@@ -37,15 +48,15 @@ def _local_path(relative_path: str, config: DelineatorConfig) -> Path:
     return config.data_dir / DATA_DIR_NAME / relative_path
 
 
-def _remote_url(relative_path: str) -> str:
+def _remote_url(relative_path: str, base_url: str = BASE_URL) -> str:
     """
-    Returns the full download URL for a data file.
+    Returns the full download URL for a data file on one host.
     This will be something like:
-      https://mghydro.com/watersheds/data/v4/basins12.db
+      https://data.source.coop/mghydro/delineator/basins12.db
     """
 
     posix_path = PurePosixPath(Path(relative_path))
-    return f"{BASE_URL}{quote(str(posix_path))}"
+    return f"{base_url}{quote(str(posix_path))}"
 
 
 def _get_remote_file_size(url: str) -> float | None:
@@ -68,7 +79,11 @@ def _download_file(relative_path: str, config: DelineatorConfig) -> Path | None:
     """
     Download a data file to the configured data directory.
     If auto-download is disabled or the download fails, return None.
-    Uses the `pooch` library for downloading, and
+    Uses the `pooch` library for downloading, and checks the file against
+    its hash in HASHES. Tries each host in DATA_URLS in turn. If every host
+    is missing the file (HTTP 404 or 410) or serves a different one (hash
+    mismatch), the data has probably moved on to a newer release, so the
+    warning tells the user to upgrade delineator.
 
     Parameters
     ----------
@@ -89,35 +104,60 @@ def _download_file(relative_path: str, config: DelineatorConfig) -> Path | None:
         logger.info("Auto-download is disabled; not downloading %s", relative_path)
         return None
 
-    url = _remote_url(relative_path)
     dest = _local_path(relative_path, config)
     dest.parent.mkdir(parents=True, exist_ok=True)
-
-    file_size_mb = _get_remote_file_size(url)
-
-    if file_size_mb is not None and file_size_mb > 100:
-        logger.warning(
-            f"Downloading large file ({file_size_mb:.0f} MB): {relative_path}\n"
-            f"Destination: {dest}\n"
-            f"This may take a few minutes. Set DELINEATOR_AUTO_DOWNLOAD=0 to disable automatic downloads."
-        )
-    elif file_size_mb is not None:
-        logger.info(f"Downloading {relative_path} ({file_size_mb:.0f} MB)...")
-    else:
-        logger.info(f"Downloading {relative_path}...")
-
     known_hash = HASHES[relative_path]
 
-    try:
-        downloaded = pooch.retrieve(
-            url=url,
-            known_hash=known_hash,
-            fname=dest.name,
-            path=dest.parent,
-            progressbar=True,
-        )
-    except Exception as exc:
-        logger.warning("Failed to download %s from %s: %s", relative_path, url, exc)
-        return None
+    # Hosts that don't have this release's copy of the file
+    outdated = []
 
-    return Path(downloaded)
+    for base_url in DATA_URLS:
+        url = _remote_url(relative_path, base_url)
+        file_size_mb = _get_remote_file_size(url)
+
+        if file_size_mb is not None and file_size_mb > 100:
+            logger.warning(
+                f"Downloading large file ({file_size_mb:.0f} MB): {relative_path}\n"
+                f"Destination: {dest}\n"
+                f"This may take a few minutes. Set DELINEATOR_AUTO_DOWNLOAD=0 to disable automatic downloads."
+            )
+        elif file_size_mb is not None:
+            logger.info(f"Downloading {relative_path} ({file_size_mb:.0f} MB)...")
+        else:
+            logger.info(f"Downloading {relative_path}...")
+
+        try:
+            downloaded = pooch.retrieve(
+                url=url,
+                known_hash=known_hash,
+                fname=dest.name,
+                path=dest.parent,
+                progressbar=True,
+            )
+        except requests.HTTPError as exc:
+            logger.warning("Failed to download %s from %s: %s", relative_path, url, exc)
+            if exc.response is not None and exc.response.status_code in (404, 410):
+                outdated.append(url)
+            continue
+        except ValueError as exc:
+            # pooch raises ValueError when the file doesn't match known_hash,
+            # and deletes the download
+            logger.warning("Failed to download %s from %s: %s", relative_path, url, exc)
+            if "hash" in str(exc).lower():
+                outdated.append(url)
+            continue
+        except Exception as exc:
+            logger.warning("Failed to download %s from %s: %s", relative_path, url, exc)
+            continue
+
+        return Path(downloaded)
+
+    if len(outdated) == len(DATA_URLS):
+        logger.warning(
+            f"The download server has no copy of {relative_path} for this version of "
+            f"delineator (data version {DATA_DIR_NAME}): the file is missing, or it "
+            f"doesn't match. The data has probably been updated for a newer release.\n"
+            f"Upgrade delineator with:\n"
+            f"  pip install --upgrade delineator"
+        )
+    return None

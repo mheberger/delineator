@@ -78,10 +78,14 @@ listed in `constants.VALID_MEGABASINS`. Each megabasin needs four data files:
   `constants.DATA_DIR_NAME` (e.g. `"v3"` → `"v4"`). Default-managed data lives in a
   version-named subfolder so corrected files land in a fresh directory; user-supplied
   data dirs (CLI `--data-dir`, `DELINEATOR_DATA_DIR`, or `DelineatorConfig(data_dir=...)`)
-  use a flat layout. See `settings.DelineatorConfig._resolve_data_dir`. The download URL
-  has the same version folder (`download.BASE_URL`, e.g. `.../watersheds/data/v4/`), so
-  each data version must be uploaded to its own folder on the server, all 240 files,
-  unchanged ones included; older releases keep downloading from their own folder.
+  use a flat layout. See `settings.DelineatorConfig._resolve_data_dir`.
+- Files download from Source Cooperative, product `mghydro/delineator`
+  (`download.DATA_URLS`, tried in order; `https://data.source.coop/mghydro/delineator/`).
+  It is one flat folder with no version subfolder, uploaded with
+  `data_mgmt/upload_to_source_coop.py`. Uploading new data there replaces the files
+  older releases download: their hash checks fail, and `download._download_file` tells
+  the user to upgrade (also on a 404 or 410 from every host). mghydro.com still serves
+  the v3 files to releases ≤ 2.2.7, from its flat `/watersheds/data/` folder.
 - Since v4, `l0_basins` has a covering index on `(nextdown, comid)`, so the upstream CTE
   never reads table rows (`data_mgmt/3_rivers/create_merit_sqlite_indexes.py`).
 - Since v4, `l0_basins` also holds MERIT-Basins' **coastal unit catchments** (COMIDs with
