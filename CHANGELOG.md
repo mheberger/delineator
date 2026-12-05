@@ -225,6 +225,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   with an `AttributeError`; `config.data_dir = "D:/data"` was not marked as
   a custom directory, so files downloaded into a `v4` subfolder of it; and
   invalid values such as `config.search_dist = -3` were accepted.
+- A copy of a default config made with `dataclasses.replace()` or
+  `copy.replace()` looked for data files in the platform data directory
+  itself instead of its `v4` subfolder, so it downloaded them again.
+  A `data_dir` that is the same as the default is now the default, with
+  its versioned layout. So `--data-dir` set to the platform data directory
+  now also uses the `v4` subfolder; before, files went in it directly.
 - `DelineatorConfig` accepted NaN and infinity for its numeric options.
   NaN passed every range check, so `fill_area_max=float("nan")` filled
   every hole, whatever its size. They are now a `ValueError`.

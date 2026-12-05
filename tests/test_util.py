@@ -3,6 +3,7 @@ Test suite for the util module and the DelineatorConfig dataclass.
 Written by the PyCharm AI Assistant.
 """
 
+import dataclasses
 import math
 from pathlib import Path
 import geopandas as gpd
@@ -192,6 +193,36 @@ def test_delineator_config_converts_paths_changed_later(monkeypatch, tmp_path):
     square = gpd.GeoDataFrame(geometry=[Polygon([(0, 0), (1, 0), (1, 1)])], crs="EPSG:4326")
     write_outputs(square, None, None, config)
     assert (tmp_path / "out" / "watershed.gpkg").exists()
+
+
+def test_replace_keeps_the_data_dir_layout(monkeypatch, tmp_path):
+    """
+    dataclasses.replace() keeps whether the data directory is the versioned default or custom.
+
+    replace() passes the resolved data_dir back to the constructor. Before
+    3.0.0, a copy of a default config was then marked custom, and looked for
+    the data files outside the version subfolder, so it downloaded them again.
+    A data_dir equal to the default is the default, with its layout.
+    """
+    monkeypatch.delenv("DELINEATOR_DATA_DIR", raising=False)
+    default = DelineatorConfig(output_dir=tmp_path)
+    custom = DelineatorConfig(output_dir=tmp_path, data_dir=tmp_path / "data")
+    monkeypatch.setenv("DELINEATOR_DATA_DIR", str(tmp_path / "env_data"))
+    from_env = DelineatorConfig(output_dir=tmp_path)
+    monkeypatch.delenv("DELINEATOR_DATA_DIR")
+
+    for config in (default, custom):
+        copied = dataclasses.replace(config, rivers=False)
+        assert (copied.data_dir, copied.custom_data_dir) == (config.data_dir, config.custom_data_dir)
+    assert default.custom_data_dir is False and custom.custom_data_dir is True
+
+    # The platform default given explicitly is the default too, versioned
+    explicit = DelineatorConfig(output_dir=tmp_path, data_dir=str(default.data_dir))
+    assert explicit.custom_data_dir is False
+
+    monkeypatch.setenv("DELINEATOR_DATA_DIR", str(tmp_path / "env_data"))
+    copied = dataclasses.replace(from_env, rivers=False)
+    assert (copied.data_dir, copied.custom_data_dir) == (tmp_path / "env_data", True)
 
 
 @pytest.mark.parametrize(("value", "expected"), [

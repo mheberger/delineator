@@ -136,7 +136,8 @@ class DelineatorConfig:
         Linux:   ~/.local/share/delineator
         macOS:   ~/Library/Application Support/delineator
         Files in the platform default directory go in a subfolder named for
-        the data version; a directory you provide is used as is.
+        the data version, even if you give that directory explicitly; any
+        other directory you provide is used as is.
 
     high_res : bool
         If True, the script will split the unit catchment around
@@ -396,10 +397,20 @@ class DelineatorConfig:
         download._local_path and data._warn_stale_data. Setting data_dir to
         None after construction goes back to the default.
 
+        A data_dir that is the same as the default is the default, with its
+        layout. dataclasses.replace() and copy.replace() pass the resolved
+        data_dir back in, and without this, a copy of a default config would
+        look for the files outside the version subfolder and download them
+        again there.
+
         The directory isn't created here: download._download_file creates it
         when it first downloads a file. Making a config has no side effects.
         """
+        default_dir, default_is_custom = _resolve_default_data_dir()
         if data_dir is None:
-            return _resolve_default_data_dir()
-        return cls._coerce_path(data_dir, "data_dir"), True
+            return default_dir, default_is_custom
+        data_dir = cls._coerce_path(data_dir, "data_dir")
+        if data_dir == default_dir:
+            return default_dir, default_is_custom
+        return data_dir, True
         
