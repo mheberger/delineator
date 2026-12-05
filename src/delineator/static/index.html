@@ -611,7 +611,9 @@ function showError(msg) {
 function updateInfoPanel(lat, lng, watershedArea, riverCount) {
   document.getElementById('info-lat').textContent     = lat.toFixed(3);
   document.getElementById('info-lng').textContent     = lng.toFixed(3);
-  document.getElementById('info-area').textContent    = watershedArea.toLocaleString();
+  // area_km2 is missing with calc_area=False, or if the upstream area is unknown
+  document.getElementById('info-area').textContent    =
+    typeof watershedArea === 'number' ? watershedArea.toLocaleString() : '—';
   document.getElementById('info-rivers').textContent = riverCount !== null ? riverCount.toLocaleString() : 'none';
   infoPanel.style.display = 'block';
 }
@@ -848,7 +850,13 @@ function showWatershed(lat, lng, data) {
   // ── Watershed polygon ──
   let watershedArea = null;
   if (data.watershed) {
-    watershedArea = data.watershed.features[0].properties.area_km2;
+    const props = data.watershed.features[0].properties;
+    watershedArea = props.area_km2;
+    // The outlet is the snapped point, if there is one (high-res mode only)
+    if (typeof props.outlet_lat === 'number' && typeof props.outlet_lng === 'number') {
+      lat = props.outlet_lat;
+      lng = props.outlet_lng;
+    }
     watershedLayer = L.geoJSON(data.watershed, {
       style: {
         color:       '#f50a0a',
@@ -921,24 +929,34 @@ map.on('click', async (e) => {
   infoPanel.style.display = 'none';
   document.getElementById('download-links').style.display = 'none';
 
+  let resp, data;
   try {
-    const resp = await fetch(TASKS[thisTask].endpoint, {
+    resp = await fetch(TASKS[thisTask].endpoint, {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
       body:    JSON.stringify({ lat, lng, options: collectOptions() }),
     });
-
-    const data = await resp.json();
-
-    // The user clicked again, or switched tasks, while this one ran
+    data = await resp.json();
+  } catch (err) {
     if (seq !== requestSeq) return;
+    console.error(err);
+    showError('Network or server error. Is the Flask server running?');
+    setReady('Error: see console for details');
+    return;
+  }
 
-    if (!resp.ok || data.error) {
-      showError(data.error || `Server error ${resp.status}`);
-      setReady('Error: try a different location');
-      return;
-    }
+  // The user clicked again, or switched tasks, while this one ran
+  if (seq !== requestSeq) return;
 
+  if (!resp.ok || data.error) {
+    showError(data.error || `Server error ${resp.status}`);
+    setReady('Error: try a different location');
+    return;
+  }
+
+  // Kept apart from the fetch above, so that a bug in drawing the result
+  // isn't reported as a network error
+  try {
     if (thisTask === 'flowpath') {
       showFlowpath(lat, lng, data);
     } else {
@@ -948,11 +966,9 @@ map.on('click', async (e) => {
     // Re-apply any layers toggled off via the legend to the fresh layers
     applyLayerVisibility();
     setReady(TASKS[thisTask].done);
-
   } catch (err) {
-    if (seq !== requestSeq) return;
     console.error(err);
-    showError('Network or server error. Is the Flask server running?');
+    showError('Could not show the result. See the browser console for details.');
     setReady('Error: see console for details');
   }
 });

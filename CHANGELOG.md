@@ -237,6 +237,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The web app:
   - "River reaches returned" was one short: 10 for 11 reaches, and 0 for
     a watershed with one.
+  - A watershed without an area (`calc_area=False`) made the page report
+    "Network or server error" instead of showing it. The area now shows
+    as "—". An error in drawing a result is no longer reported as a
+    network error.
+  - "Outlet Lat" and "Outlet Lng" now show the snapped outlet, not the
+    point clicked.
 - `DelineatorConfig` accepted NaN and infinity for its numeric options.
   NaN passed every range check, so `fill_area_max=float("nan")` filled
   every hole, whatever its size. They are now a `ValueError`.
