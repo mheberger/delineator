@@ -25,7 +25,6 @@ from delineator.core import delineate, trace_downstream
 from delineator.settings import DelineatorConfig
 
 app = Flask(__name__)
-logging.basicConfig(level=logging.WARNING)
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -250,6 +249,12 @@ def serve(
     >>> serve(DelineatorConfig(high_res=False, num_stream_orders=6, fill=False))
     """
     app.config[_CONFIG_KEY] = config
+
+    # Show the package's warnings in the server's console. This is done here,
+    # where the app runs, and not when the package is imported, which would
+    # take over the logging of every program that imports delineator.
+    # basicConfig does nothing if logging is already configured.
+    logging.basicConfig(level=logging.WARNING)
 
     print("\n  Global Watershed Delineator Local Web App")
     print("  -----------------------------------------")

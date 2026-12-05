@@ -1,6 +1,9 @@
+import io
 import logging
 import math
 import sqlite3
+import subprocess
+import sys
 from array import array
 from contextlib import closing
 from pathlib import Path
@@ -782,3 +785,111 @@ def test_stale_data_warning_lists_older_version_folders(monkeypatch, tmp_path, c
     assert {str(tmp_path / n) for n in ("v3", "v2.3", "vector")} <= listed
     assert str(tmp_path / DATA_DIR_NAME) not in listed
     assert str(tmp_path / "notes") not in listed
+
+
+def test_import_leaves_logging_unconfigured(tmp_path):
+    """
+    Importing delineator doesn't configure logging, so a program's own basicConfig still works.
+
+    Before 3.0.0, the web app module called logging.basicConfig() when the
+    package was imported, and a basicConfig after the import did nothing.
+    Runs in a new interpreter, since this one has imported delineator already.
+    """
+    code = "import logging, delineator; print(len(logging.root.handlers))"
+
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=tmp_path, check=True)
+
+    assert result.stdout.strip() == "0"
+
+
+@pytest.fixture
+def pkg_logger(monkeypatch):
+    """
+    The "delineator" logger with no handlers and its level unset, all restored after the test.
+
+    The test cuts it off from the root logger with _cut_off(), so that its
+    own handlers are the only ones that count, and the test can choose
+    whether the program has set up logging. That must happen in the test
+    body, not here: as each test phase starts, pytest attaches its capture
+    handlers to every logger that doesn't propagate, and they would count
+    as the program's.
+    """
+    log = logging.getLogger("delineator")
+    level = log.level
+    monkeypatch.setattr(log, "propagate", log.propagate)  # restored after the test
+    monkeypatch.setattr(log, "handlers", [])
+    monkeypatch.setattr(delineator.core, "_verbose_handler", None)
+    monkeypatch.setattr(delineator.core, "_level_before_verbose", None)
+    log.setLevel(logging.NOTSET)
+    yield log
+    log.setLevel(level)
+
+
+def _cut_off(log):
+    """Stop *log* passing records to the root logger. Call it first thing in a test that uses pkg_logger."""
+    log.propagate = False
+
+
+def _set_verbose(verbose):
+    delineator.core._enable_verbose_logging(DelineatorConfig(verbose=verbose))
+
+
+def test_verbose_adds_a_console_handler_only_when_logging_is_not_set_up(pkg_logger):
+    """
+    verbose=True prints through the program's handlers if it has any, each message once.
+
+    Before 3.0.0, it always added its own console handler, so with logging
+    set up (as it always was after importing delineator), every message was
+    printed twice.
+    """
+    _cut_off(pkg_logger)
+    stream = io.StringIO()
+    pkg_logger.addHandler(logging.StreamHandler(stream))
+
+    _set_verbose(True)
+    logging.getLogger("delineator.core").info("hello")
+
+    assert len(pkg_logger.handlers) == 1
+    assert stream.getvalue() == "hello\n"
+
+
+def test_verbose_false_undoes_verbose_true(pkg_logger):
+    """
+    verbose=True adds a console handler when nothing else prints, and verbose=False removes it.
+
+    Before 3.0.0, verbose=False did nothing, so after one call with
+    verbose=True, every later call in the process printed INFO messages.
+    """
+    _cut_off(pkg_logger)
+    pkg_logger.setLevel(logging.WARNING)
+
+    _set_verbose(True)
+    assert pkg_logger.level == logging.INFO
+    assert pkg_logger.handlers == [delineator.core._verbose_handler]
+
+    _set_verbose(False)
+    assert pkg_logger.level == logging.WARNING
+    assert pkg_logger.handlers == []
+
+
+def test_verbose_hands_over_to_logging_set_up_later(pkg_logger):
+    """If the program sets up logging after a verbose call, the next one removes the extra console handler."""
+    _cut_off(pkg_logger)
+    _set_verbose(True)
+    programs_handler = logging.StreamHandler(io.StringIO())
+    pkg_logger.addHandler(programs_handler)
+
+    _set_verbose(True)
+
+    assert pkg_logger.handlers == [programs_handler]
+
+
+def test_verbose_leaves_a_level_the_program_set(pkg_logger):
+    """verbose never makes the logger quieter, and verbose=False leaves alone a level it didn't set."""
+    _cut_off(pkg_logger)
+    pkg_logger.setLevel(logging.DEBUG)
+
+    _set_verbose(True)
+    assert pkg_logger.level == logging.DEBUG
+    _set_verbose(False)
+    assert pkg_logger.level == logging.DEBUG

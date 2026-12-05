@@ -16,6 +16,17 @@ from delineator.serve import serve
 logger = logging.getLogger(__name__)
 
 
+def _configure_logging() -> None:
+    """
+    Show the package's warnings on the console, as "WARNING:delineator.core:...".
+
+    The commands do this as they start, and not the package when it's
+    imported: a library must leave logging to the program that uses it.
+    (delineator_serve's serve() does the same.)
+    """
+    logging.basicConfig(level=logging.WARNING)
+
+
 def _check_megabasin(ctx, param, value):
     """Click callback: reject a --basin value that isn't a valid megabasin ID."""
     if value not in VALID_MEGABASINS:
@@ -86,6 +97,8 @@ def main(point, id, outlets_csv, data_dir, auto_download, high_res, output_dir,
     Exits with status 1 if the input is invalid or no watershed (or flow
     path) could be found for any point, so scripts can detect failure.
     """
+    _configure_logging()
+
     # Check that user specified either --csv or --point, not both
     if outlets_csv and point:
         raise click.UsageError("Specify either --csv or --point, not both.")
@@ -192,6 +205,8 @@ def delineator_download(basin, data_dir):
 
     Exits with status 1 if any of the files could not be found or downloaded.
     """
+    _configure_logging()
+
     # Leave data_dir as None for the default, so the files go in its version
     # subfolder. The first download creates the directory if it doesn't exist.
     paths = downloader(int(basin), data_dir)

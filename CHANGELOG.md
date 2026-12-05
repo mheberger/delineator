@@ -208,6 +208,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   crashed with a traceback. The output directory is now created when
   outputs are written, and the data directory when the first file is
   downloaded; if that fails, the download fails with a warning.
+- Importing delineator no longer configures logging. The web app module,
+  which the package imports, called `logging.basicConfig()`, so a program's
+  own `logging.basicConfig(...)` after `import delineator` did nothing. The
+  web app and the `delineate` and `delineator_download` commands now set
+  up logging as they start, and their console output is unchanged.
+- With `verbose=True`, each message was printed twice when logging was
+  configured, as it always was after that import: once by delineator's own
+  console handler and once by the root logger's. The console handler is now
+  added only if no other handler would print the messages.
+- `verbose=False` now turns the messages off again. Before, after one call
+  with `verbose=True`, every later call in the process printed them too.
 
 
 ## [2.2.6] - 2026-11-22

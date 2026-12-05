@@ -129,15 +129,61 @@ def _get_upstream_union(basins_db_path: Path, home_unit_catchment: int, basins_d
     return union
 
 
+# What verbose=True changed, so that verbose=False can undo it: the console
+# handler it added, if any, and the "delineator" logger's level before.
+_verbose_handler: logging.Handler | None = None
+_level_before_verbose: int | None = None
+
+
+def _handlers_above(log: logging.Logger) -> list[logging.Handler]:
+    """The handlers that a record from *log* reaches, following propagation up to the root."""
+    handlers = []
+    current = log
+    while current is not None:
+        handlers.extend(current.handlers)
+        if not current.propagate:
+            break
+        current = current.parent
+    return handlers
+
+
 def _enable_verbose_logging(config: DelineatorConfig) -> None:
-    """Send the package's INFO messages to the console when ``config.verbose`` is True."""
+    """
+    Show the package's INFO messages if ``config.verbose`` is True, and stop if it is False.
+
+    verbose=True lowers the "delineator" logger's level to INFO. The messages
+    go to whatever handlers the program has set up. Only if there are none
+    is a console handler added, so each message is printed once. Every call
+    to delineate() or trace_downstream() applies its own config's setting:
+    verbose=False undoes what verbose=True did, so one verbose call doesn't
+    leave INFO messages on for the rest of the process. A level that the
+    program set itself is left alone.
+    """
+    global _verbose_handler, _level_before_verbose
+    pkg_logger = logging.getLogger("delineator")
+
     if config.verbose:
-        pkg_logger = logging.getLogger("delineator")
-        pkg_logger.setLevel(logging.INFO)
-        if not pkg_logger.handlers:
-            handler = logging.StreamHandler()
-            handler.setFormatter(logging.Formatter("%(levelname)s: %(message)s"))
-            pkg_logger.addHandler(handler)
+        if pkg_logger.getEffectiveLevel() > logging.INFO:
+            _level_before_verbose = pkg_logger.level
+            pkg_logger.setLevel(logging.INFO)
+        others = [h for h in _handlers_above(pkg_logger) if h is not _verbose_handler]
+        if others and _verbose_handler is not None:
+            # The program has set up logging since: its handlers print the messages
+            pkg_logger.removeHandler(_verbose_handler)
+            _verbose_handler = None
+        elif not others and _verbose_handler is None:
+            _verbose_handler = logging.StreamHandler()
+            _verbose_handler.setFormatter(logging.Formatter("%(levelname)s: %(message)s"))
+            pkg_logger.addHandler(_verbose_handler)
+        return
+
+    if _level_before_verbose is not None:
+        if pkg_logger.level == logging.INFO:
+            pkg_logger.setLevel(_level_before_verbose)
+        _level_before_verbose = None
+    if _verbose_handler is not None:
+        pkg_logger.removeHandler(_verbose_handler)
+        _verbose_handler = None
 
 
 def _find_megabasin(point: Point, config: DelineatorConfig) -> int | None:

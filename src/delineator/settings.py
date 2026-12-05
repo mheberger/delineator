@@ -232,8 +232,12 @@ class DelineatorConfig:
     verbose : bool
         Set verbose=True to see messages about the progress of the script.
         This is equivalent to setting the logging level to "INFO" using
-        the `logging` module. With the default setting, warnings and error
-        messages will be printed to the console.
+        the `logging` module. If your program has set up logging, the
+        messages go to its handlers; otherwise they are printed to the
+        console. Each call to `delineate` or `trace_downstream` applies its
+        own setting, so a later call with verbose=False turns them off.
+        With the default setting, warnings and error messages will be
+        printed to the console.
         DEFAULT = False.
 
     """
