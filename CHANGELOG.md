@@ -231,6 +231,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   A `data_dir` that is the same as the default is now the default, with
   its versioned layout. So `--data-dir` set to the platform data directory
   now also uses the `v4` subfolder; before, files went in it directly.
+- The cache (`cache=True`, the web app's default) is now safe to use from
+  several threads, as the web app does. One request could evict an entry
+  that another had just found, which then failed with a `KeyError`.
 - `DelineatorConfig` accepted NaN and infinity for its numeric options.
   NaN passed every range check, so `fill_area_max=float("nan")` filled
   every hole, whatever its size. They are now a `ValueError`.

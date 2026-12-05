@@ -21,6 +21,7 @@ from shapely.ops import substring, unary_union
 from shapely.geometry import LineString, Point
 from shapely.geometry.base import BaseGeometry
 import sqlite3
+import threading
 import warnings
 
 from delineator.constants import (
@@ -50,25 +51,33 @@ logger = logging.getLogger(__name__)
 _CACHE: OrderedDict[tuple[str, int], Any] = OrderedDict()
 _CACHE_MAXSIZE = 64
 
+# The web app delineates on several threads at once, all sharing _CACHE.
+# Each read or write takes the lock: without it, another thread can evict a
+# key between _cache_get's get() and move_to_end(), which raises KeyError.
+_CACHE_LOCK = threading.Lock()
+
 
 def clear_cache() -> None:
     """Empty the upstream-catchment cache (see ``DelineatorConfig.cache``)."""
-    _CACHE.clear()
+    with _CACHE_LOCK:
+        _CACHE.clear()
 
 
 def _cache_get(key: tuple[str, int]) -> Any | None:
     """Return the cached value for *key* and mark it most recently used, or None on a miss."""
-    value = _CACHE.get(key)
-    if value is not None:
-        _CACHE.move_to_end(key)
+    with _CACHE_LOCK:
+        value = _CACHE.get(key)
+        if value is not None:
+            _CACHE.move_to_end(key)
     return value
 
 
 def _cache_put(key: tuple[str, int], value: Any) -> None:
     """Store *value* under *key*, evicting the least recently used entries past ``_CACHE_MAXSIZE``."""
-    _CACHE[key] = value
-    while len(_CACHE) > _CACHE_MAXSIZE:
-        _CACHE.popitem(last=False)
+    with _CACHE_LOCK:
+        _CACHE[key] = value
+        while len(_CACHE) > _CACHE_MAXSIZE:
+            _CACHE.popitem(last=False)
 
 
 def _get_upstream_catchments(basins_db_conn: sqlite3.Connection, home_unit_catchment: int,

@@ -4,6 +4,8 @@ import math
 import sqlite3
 import subprocess
 import sys
+import threading
+from collections import OrderedDict
 from array import array
 from contextlib import closing
 from pathlib import Path
@@ -574,6 +576,45 @@ def test_cache_stores_upstream_comids_as_compact_array(tmp_path):
     db_path = _find_data_file("basins27.db", DelineatorConfig())
     with closing(sqlite3.connect(db_path)) as conn:
         assert list(cached_ids) == get_upstream_comids(conn, key[1])
+
+
+def test_cache_read_is_safe_from_an_eviction_on_another_thread(monkeypatch):
+    """
+    Another thread can't evict a key between _cache_get's lookup and its move_to_end().
+
+    The web app delineates on several threads that share the cache. Before
+    3.0.0, a _cache_put on one thread could evict the key that a _cache_get on
+    another had just found, and move_to_end() then raised KeyError. Here
+    move_to_end() waits until the other thread has tried to evict the key, or
+    half a second: with the lock, that thread can't until the read is done.
+    """
+    trying_to_evict = threading.Event()
+    evicted = threading.Event()
+
+    class SlowCache(OrderedDict):
+        def move_to_end(self, key, last=True):
+            trying_to_evict.set()
+            evicted.wait(timeout=0.5)
+            super().move_to_end(key, last)
+
+    monkeypatch.setattr(delineator.core, "_CACHE", SlowCache([(("union", 1), "oldest"), (("union", 2), "b")]))
+    monkeypatch.setattr(delineator.core, "_CACHE_MAXSIZE", 2)
+
+    def evict_oldest():
+        trying_to_evict.wait(timeout=5)
+        # Evicts the least recently used key: ("union", 1), unless the read has used it
+        delineator.core._cache_put(("union", 3), "c")
+        evicted.set()
+
+    other_thread = threading.Thread(target=evict_oldest)
+    other_thread.start()
+    try:
+        value = delineator.core._cache_get(("union", 1))
+    finally:
+        other_thread.join()
+
+    assert value == "oldest"
+    assert list(delineator.core._CACHE) == [("union", 1), ("union", 3)]
 
 
 def test_downloader_accepts_bundled_iceland_data(tmp_path, capsys):
