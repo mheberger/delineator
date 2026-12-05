@@ -264,8 +264,8 @@ def test_delineator_config_treats_data_dir_env_var_as_custom(monkeypatch, tmp_pa
     """
     A data_dir taken from DELINEATOR_DATA_DIR counts as custom, so it uses the flat layout.
 
-    The spaces around the path are stripped, as in
-    test_get_data_dir_strips_whitespace_around_env_var in test_queries.py.
+    The spaces around the path are stripped: they are easy to pick up when
+    setting an environment variable, for example when copying a path.
     """
     monkeypatch.setenv("DELINEATOR_DATA_DIR", f"  {tmp_path}  ")
 
@@ -275,16 +275,21 @@ def test_delineator_config_treats_data_dir_env_var_as_custom(monkeypatch, tmp_pa
     assert config.data_dir == tmp_path
 
 
-def test_delineator_config_ignores_whitespace_only_data_dir_env_var(monkeypatch):
+def test_delineator_config_ignores_whitespace_only_data_dir_env_var(monkeypatch, tmp_path):
     """
-    A DELINEATOR_DATA_DIR containing only spaces doesn't count as a custom data directory.
+    A DELINEATOR_DATA_DIR containing only spaces is unset: the data directory is the platform default.
+
+    The platform default is a folder in tmp_path, which must not be created.
     """
+    platform_dir = tmp_path / "platform"
+    monkeypatch.setattr("delineator.settings.user_data_dir", lambda *a, **k: str(platform_dir))
     monkeypatch.setenv("DELINEATOR_DATA_DIR", "   ")
 
     config = DelineatorConfig()
 
-    # A blank env var falls back to the managed platform default
     assert config.custom_data_dir is False
+    assert config.data_dir == platform_dir
+    assert not platform_dir.exists()
 
 
 def test_delineator_config_uses_output_dir_environment_variable(monkeypatch, tmp_path):

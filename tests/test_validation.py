@@ -67,13 +67,44 @@ def test_blank_ids_are_rejected(capsys, csv_text, lines):
     assert f"'id' is blank on line(s) {lines}" in capsys.readouterr().err
 
 
-def test_blank_id_is_allowed_for_a_single_point():
-    """delineate --point without --id passes a blank id, so its outputs are named without one."""
-    df = _validate_and_normalize_df(pd.DataFrame([{"id": None, "lat": 64.7, "lon": -21.6}]),
+@pytest.mark.parametrize("blank_id", [None, "", "   "])
+def test_blank_id_is_allowed_for_a_single_point(blank_id):
+    """
+    delineate --point without --id, or with a blank one, passes on no id, so its outputs are named without one.
+
+    Before, --id "" wrote watershed_.gpkg.
+    """
+    df = _validate_and_normalize_df(pd.DataFrame([{"id": blank_id, "lat": 64.7, "lon": -21.6}]),
                                     allow_blank_id=True)
 
     assert df is not None
-    assert df.iloc[0]["id"] is None
+    assert df.to_dict("records")[0]["id"] is None
+
+
+def test_spaces_around_ids_are_stripped():
+    """Spaces around an id, as after the commas in "101 , 64.7", don't end up in its file names."""
+    df = _validate("id, lat, lon\n101 , 64.7, -21.6\n  A,64.8,-21.5\n")
+
+    assert df["id"].tolist() == ["101", "A"]
+    assert df["lat"].tolist() == [64.7, 64.8]
+
+
+def test_ids_that_differ_only_in_spaces_are_duplicates(capsys):
+    """With the spaces stripped, "A" and "A " are the same id, so the CSV is rejected."""
+    assert _validate("id,lat,lon\nA,64.7,-21.6\nA ,64.8,-21.5\n") is None
+    assert "Duplicate id value(s): A" in capsys.readouterr().err
+
+
+def test_rows_ending_with_a_comma_are_read_as_the_header_says():
+    """
+    A comma at the end of every row doesn't shift the columns.
+
+    Before, pandas made the id column the index, so id got the latitudes,
+    lat the longitudes, and lon was blank.
+    """
+    df = _validate("id,lat,lon\nA,64.7,-21.6,\nB,64.8,-21.5,\n")
+
+    assert df[["id", "lat", "lon"]].values.tolist() == [["A", 64.7, -21.6], ["B", 64.8, -21.5]]
 
 
 def test_empty_rows_are_dropped():

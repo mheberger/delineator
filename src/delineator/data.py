@@ -8,7 +8,18 @@ from Source Cooperative (https://source.coop/mghydro/delineator) as needed.
 Data files are stored in a system default data directory, which is platform-dependent.
 
 Users may also set a custom data directory via the environment variable
-DELINEATOR_DATA_DIR.
+DELINEATOR_DATA_DIR. A custom directory holds the data files itself. The
+default one holds them in a version-named subfolder (DATA_DIR_NAME), so
+that corrected files download to a fresh folder; _warn_stale_data() looks
+for the older folders beside it:
+
+    <data directory>/
+    ├── v4/          <- DATA_DIR_NAME: the current data files
+    │    ├── accum73.tif
+    │    ├── basins73.db
+    ├── v3/          <- an older version; flagged by _warn_stale_data()
+    ├── vector/      <- legacy un-versioned layout; also flagged
+    └── raster/
 
 """
 
@@ -17,7 +28,7 @@ import re
 from importlib.resources import files
 from pathlib import Path
 from delineator.download import DATA_PAGE_URL, _download_file, _local_path
-from delineator.settings import DelineatorConfig, _resolve_default_data_dir
+from delineator.settings import DelineatorConfig
 from delineator.constants import DATA_DIR_NAME
 
 logger = logging.getLogger(__name__)
@@ -152,41 +163,3 @@ def _find_data_file(relative_path: str, config: DelineatorConfig) -> Path | None
             f"or check your data directory: {config.data_dir}"
         )
         return None
-
-
-def _get_data_dir() -> Path:
-    """
-    Return the *base* data directory for delineator data files.
-
-    Note this is the base directory, not where the data files actually
-    live. Data files are stored under a version-named subfolder of this
-    directory (see DATA_DIR_NAME, e.g. "v4"); that subfolder is
-    appended downstream in _local_path(), not here. The layout looks like:
-
-        <base_data_dir>/            <- this function returns this
-        ├── v4/          <- DATA_DIR_NAME: current data files
-        │    ├── acccum73.tif      <- raster data files
-        │    ├── basins73.db       <- vector data files
-        ├── v2.3/               <- stale; flagged by _warn_stale_data()
-        ├── vector/             <- legacy un-versioned; also flagged
-        └── raster/
-
-    Keeping this function version-agnostic is deliberate: _warn_stale_data()
-    scans this base directory for the *siblings* of the current version
-    folder to find data to clean up. If the version were baked in here, that
-    scan would look inside the current folder and never see the old ones.
-
-    The default location is the platform user-data dir (via platformdirs).
-    Override it by setting the DELINEATOR_DATA_DIR environment variable:
-        Windows:      set DELINEATOR_DATA_DIR=D:\\GIS\\delineator_data
-        macOS/Linux:  export DELINEATOR_DATA_DIR=~/gis/delineator_data
-
-    Returns
-    -------
-    Path
-        The base data directory, created (including parents) if it does not
-        already exist.
-    """
-    data_dir, _ = _resolve_default_data_dir()
-    data_dir.mkdir(parents=True, exist_ok=True)
-    return data_dir

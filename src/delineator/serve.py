@@ -111,9 +111,12 @@ def _parse_request() -> tuple[float, float, DelineatorConfig] | tuple[Response, 
     Read the clicked point and the options from a request's JSON body.
 
     Returns ``(lat, lng, config)``, or an error response and its status code
-    (400) if the point is missing or not numeric, or an option is invalid.
+    (400) if the body or its options aren't JSON objects, the point is
+    missing or not numeric, or an option is invalid.
     """
     body = request.get_json(silent=True) or {}
+    if not isinstance(body, dict):
+        return jsonify({"error": "Request body must be a JSON object with 'lat' and 'lng'."}), 400
     lat = body.get("lat")
     lng = body.get("lng")
 
@@ -126,9 +129,13 @@ def _parse_request() -> tuple[float, float, DelineatorConfig] | tuple[Response, 
     except (TypeError, ValueError):
         return jsonify({"error": "'lat' and 'lng' must be numeric."}), 400
 
+    options = body.get("options") or {}
+    if not isinstance(options, dict):
+        return jsonify({"error": "'options' must be a JSON object."}), 400
+
     config = _request_config()
     try:
-        _apply_web_options(config, body.get("options") or {})
+        _apply_web_options(config, options)
     except (ValueError, TypeError) as exc:
         return jsonify({"error": f"Invalid option: {exc}"}), 400
 

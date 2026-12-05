@@ -91,10 +91,19 @@ def test_flowpath_endpoint_offshore_is_a_422_error(client):
         ({"lat": 64.7}, "must include 'lat' and 'lng'"),
         ({"lat": "north", "lng": -21.6}, "must be numeric"),
         ({**STEKKUR, "options": {"search_dist": -1}}, "Invalid option"),
+        ([64.7, -21.6], "must be a JSON object"),
+        ("64.7, -21.6", "must be a JSON object"),
+        ({**STEKKUR, "options": ["high_res"]}, "'options' must be a JSON object"),
     ],
 )
 def test_endpoints_reject_bad_requests(client, endpoint, body, message):
-    """Both endpoints answer a missing or non-numeric point, or an invalid option, with a 400 error."""
+    """
+    Both endpoints answer a bad request with a 400 error that says what is wrong.
+
+    A missing or non-numeric point, an invalid option, or a body or options
+    that aren't JSON objects. A JSON list or string as the body, or a list
+    as the options, used to crash the endpoint with a 500 error.
+    """
     resp = client.post(endpoint, json=body)
 
     assert resp.status_code == 400

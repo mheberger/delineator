@@ -62,8 +62,15 @@ def _read_outlets_csv(path) -> pd.DataFrame:
     with a blank in it as floats (101.0). Only empty cells are missing, so an
     id such as "NA" is kept too. _validate_and_normalize_df then makes lat
     and lon numbers.
+
+    With index_col=False, a file whose rows all end with a comma is read as
+    its header says. Otherwise pandas made the first column the index and
+    shifted the others left: id got the latitudes, and lon was blank.
+
+    Raises what pandas.read_csv raises: OSError, UnicodeDecodeError for a
+    file that isn't UTF-8, EmptyDataError, ParserError.
     """
-    return pd.read_csv(path, dtype=str, keep_default_na=False, na_values=[""])
+    return pd.read_csv(path, dtype=str, keep_default_na=False, na_values=[""], index_col=False)
 
 
 def _reject(msg: str) -> None:
@@ -89,7 +96,8 @@ def _validate_and_normalize_df(df: pd.DataFrame, allow_blank_id: bool = False) -
     and ``lon``. A synonym is renamed only if there is no column with the
     canonical name: with both ``id`` and ``comid``, ``comid`` stays an
     ordinary column. Drops rows that are entirely empty, as spreadsheet
-    exports often end with.
+    exports often end with. Strips the spaces around each id, and with
+    ``allow_blank_id``, makes a blank id None.
 
     Logs an error and returns None if:
 
@@ -104,8 +112,9 @@ def _validate_and_normalize_df(df: pd.DataFrame, allow_blank_id: bool = False) -
     df : pd.DataFrame
         Input DataFrame loaded from a user-supplied CSV.
     allow_blank_id : bool, optional
-        Accept a missing id. For ``delineate --point`` without ``--id``,
-        whose outputs are named without one, as in ``watershed.gpkg``.
+        Accept a missing or blank id. For ``delineate --point`` without
+        ``--id``, or with ``--id ""``, whose outputs are named without one,
+        as in ``watershed.gpkg``.
 
     Returns
     -------
@@ -162,17 +171,25 @@ def _validate_and_normalize_df(df: pd.DataFrame, allow_blank_id: bool = False) -
         except (ValueError, TypeError):
             pass
 
+    # Spaces around an id, as in "101 ,64.7,-21.6", would be in its file
+    # names: watershed_101 .gpkg. The object dtype keeps None as None, where
+    # pandas 3's string dtype would make it NaN, and the id "nan".
+    df["id"] = df["id"].map(lambda v: v.strip() if isinstance(v, str) else v).astype(object)
+
     # Every id must be present: rows without one would all write to the same
     # files, such as watershed_nan.gpkg, each overwriting the last.
     ids = df["id"]
-    blank = ids.isna() | ids.astype(str).str.strip().eq("")
-    if blank.any() and not allow_blank_id:
-        # read_csv numbers the rows from 0, so with the header on line 1, row
-        # i is on line i + 2 (unless the file has empty lines, which it skips)
-        lines = [i + 2 for i in df.index[blank]]
-        _reject(f"CSV field 'id' is blank on line(s) {_list_some(lines)}. Every outlet "
-                "needs an id, which names its output files.")
-        return None
+    blank = ids.isna() | ids.astype(str).eq("")
+    if blank.any():
+        if not allow_blank_id:
+            # read_csv numbers the rows from 0, so with the header on line 1, row
+            # i is on line i + 2 (unless the file has empty lines, which it skips)
+            lines = [i + 2 for i in df.index[blank]]
+            _reject(f"CSV field 'id' is blank on line(s) {_list_some(lines)}. Every outlet "
+                    "needs an id, which names its output files.")
+            return None
+        # A blank id is no id, so the outputs are named watershed.gpkg, not watershed_.gpkg
+        df.loc[blank, "id"] = None
 
     # Ids name the output files, so they must be valid in a file name
     named = ids[~blank].astype(str)

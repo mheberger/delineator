@@ -200,6 +200,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   before any delineation, on every platform.
 - Ids that differ only in case, such as `A` and `a`, are now rejected as
   duplicates. On Windows and macOS their output files were the same files.
+- Spaces around an `id` are now ignored. A CSV row such as `101 , 64.7, -21.6`
+  wrote `watershed_101 .gpkg`. `delineate --point` with `--id ""` wrote
+  `watershed_.gpkg`; a blank `--id` is now no id, as in `watershed.gpkg`.
+- `delineate --csv` read a file whose rows all end with a comma with its
+  columns shifted: `id` got the latitudes, `lat` the longitudes, and `lon`
+  was blank, so every point failed. It is now read as its header says.
+- `delineate --csv` now reports a file it can't read as a one-line error
+  instead of a traceback: a folder, an empty file, a row with more fields
+  than the header, or a file that isn't UTF-8. Excel's plain
+  "CSV (Comma delimited)" on Windows isn't UTF-8 if the file has accented
+  letters, as in Ölfusá; the error says to save it as "CSV UTF-8" instead.
+- `delineate --output-dir` naming a file, not a folder, now fails at once.
+  Before, the delineation ran, and writing its outputs then failed with a
+  warning that blamed a file open in another program.
+- `delineator_dir` no longer creates the data directory. It only reports
+  where it is, and with a `DELINEATOR_DATA_DIR` that couldn't be created, it
+  crashed with a traceback.
 - With `snapping=False`, an outlet outside every unit catchment, such as a
   point just offshore that `search_dist` matched to the nearest catchment,
   returned a one-pixel watershed of 0.0 km² at the point itself, without a
@@ -253,6 +270,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
     network error.
   - "Outlet Lat" and "Outlet Lng" now show the snapped outlet, not the
     point clicked.
+  - A request whose body, or whose `options`, is JSON but not an object,
+    such as `[64.7, -21.6]`, is now a 400 error that says so. It was a
+    500 Internal Server Error.
 - `DelineatorConfig` accepted NaN and infinity for its numeric options.
   NaN passed every range check, so `fill_area_max=float("nan")` filled
   every hole, whatever its size. They are now a `ValueError`.

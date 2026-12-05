@@ -49,7 +49,7 @@ def serve_cli():
 @click.command()
 @click.option("--point", nargs=2, type=float, metavar="LAT LON", help="Creates watershed for a single outlet point")
 @click.option("--id", default=None, help="ID for the watershed (used with --point)")
-@click.option("--csv", "outlets_csv", type=click.Path(exists=True), help="CSV file of outlet points")
+@click.option("--csv", "outlets_csv", type=click.Path(exists=True, dir_okay=False), help="CSV file of outlet points")
 @click.option("--data-dir", default=None, help="Directory for delineator's input data files. "
                                                "Run `delineator_dir` to see the default.")
 @click.option("--auto-download/--no-downloads", default=None, help="Automatically download data files if needed")
@@ -110,8 +110,17 @@ def main(point, id, outlets_csv, data_dir, auto_download, high_res, output_dir,
         lat, lon = point
         outlets_df = pd.DataFrame([{"id": id, "lat": lat, "lon": lon}])
     else:
-        # click.Path(exists=True) has already checked that the file exists
-        outlets_df = _read_outlets_csv(outlets_csv)
+        # click.Path has already checked that the file exists and isn't a folder
+        try:
+            outlets_df = _read_outlets_csv(outlets_csv)
+        except UnicodeDecodeError as e:
+            # Excel's plain "CSV (Comma delimited)" is Windows-1252, not UTF-8
+            raise click.ClickException(
+                f"Could not read {outlets_csv}: it isn't UTF-8 text ({e.reason}). "
+                "In Excel, save it as \"CSV UTF-8 (Comma delimited)\"."
+            ) from e
+        except (OSError, pd.errors.EmptyDataError, pd.errors.ParserError) as e:
+            raise click.ClickException(f"Could not read {outlets_csv}: {e}") from e
 
     # Validate input. A single point needs no id: its outputs are named without one.
     outlets_df = _validate_and_normalize_df(outlets_df, allow_blank_id=bool(point))
@@ -145,6 +154,9 @@ def main(point, id, outlets_csv, data_dir, auto_download, high_res, output_dir,
     # Set the output directory (may not have been set by user)
     output_path = config.output_dir
 
+    # Check before delineating, not when the first outputs are written
+    if output_path.exists() and not output_path.is_dir():
+        raise click.ClickException(f"The output directory is a file: {output_path}. No outputs written.")
     if not output_path.exists():
         click.echo(f"Creating output directory: {output_path}")
         try:
@@ -176,8 +188,8 @@ def delineator_dir():
     Usage:
         > delineator_dir
     """
+    # Neither folder is created here: the first download creates them
     data_dir, is_custom = _resolve_default_data_dir()
-    data_dir.mkdir(parents=True, exist_ok=True)
     # Same rule as download._local_path: custom dirs are flat, the default is versioned.
     files_dir = data_dir if is_custom else data_dir / DATA_DIR_NAME
     source = " (set by DELINEATOR_DATA_DIR)" if is_custom else ""

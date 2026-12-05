@@ -68,7 +68,8 @@ def _resolve_default_data_dir() -> tuple[Path, bool]:
     the platform user-data directory (managed, versioned layout).
 
     This is the single source of truth for the environment-variable
-    fallback; both DelineatorConfig and data._get_data_dir use it.
+    fallback; both DelineatorConfig and the delineator_dir command use it.
+    It creates nothing: the first download creates the directory.
     """
     custom = os.environ.get("DELINEATOR_DATA_DIR", "").strip()
     if custom:

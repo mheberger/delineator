@@ -76,6 +76,30 @@ def test_show_data_dir_env_var_is_flat(monkeypatch, tmp_path):
     assert f"Data files:     {tmp_path}\n" in result.output
 
 
+@pytest.mark.parametrize("custom", [False, True])
+def test_show_data_dir_creates_nothing(monkeypatch, tmp_path, custom):
+    """
+    delineator_dir only reports the data directory, so it creates nothing, even where it can't.
+
+    Before, it created the data directory, and crashed with a traceback when a
+    DELINEATOR_DATA_DIR couldn't be created. Here a file stands in the way.
+    """
+    blocker = tmp_path / "a_file"
+    blocker.write_text("")
+    data_dir = blocker / "data"
+    if custom:
+        monkeypatch.setenv("DELINEATOR_DATA_DIR", str(data_dir))
+    else:
+        monkeypatch.delenv("DELINEATOR_DATA_DIR", raising=False)
+        monkeypatch.setattr("delineator.settings.user_data_dir", lambda *a, **k: str(data_dir))
+
+    result = CliRunner().invoke(delineator_dir)
+
+    assert result.exit_code == 0, result.output
+    assert f"Data directory: {data_dir}" in result.output
+    assert sorted(tmp_path.iterdir()) == [blocker]
+
+
 # ── delineator_download ──────────────────────────
 
 def test_download_data_for_bundled_iceland_data_succeeds(tmp_path):
@@ -211,6 +235,41 @@ def test_main_rejects_missing_csv_file():
     assert "does-not-exist.csv" in result.output
 
 
+def test_main_rejects_a_folder_as_the_csv(fake_delineation, tmp_path):
+    """delineate --csv with a folder fails with click's usage error, not a PermissionError traceback."""
+    result = CliRunner().invoke(main, ["--csv", str(tmp_path), "--output-dir", str(tmp_path / "output")])
+
+    assert result.exit_code == 2
+    assert "Invalid value for '--csv'" in result.output
+    assert "is a directory" in result.output
+    assert fake_delineation == []
+
+
+@pytest.mark.parametrize(("content", "message"), [
+    (b"", "No columns to parse"),
+    (b"id,lat,lon\nA,64.7,-21.6\nB,64.8,-21.5,1\n", "Expected 3 fields in line 3, saw 4"),
+    ("id,lat,lon\nÖlfusá,64.7,-21.6\n".encode("cp1252"), "CSV UTF-8"),
+])
+def test_main_reports_a_csv_it_cant_read_without_traceback(fake_delineation, tmp_path, content, message):
+    """
+    A CSV file that is empty, has a row with too many fields, or isn't UTF-8 is a one-line error and exit 1.
+
+    The last is what Excel's plain "CSV (Comma delimited)" writes on Windows,
+    for a river name such as Ölfusá. Each of them used to crash with a
+    pandas or UnicodeDecodeError traceback.
+    """
+    csv_path = tmp_path / "outlets.csv"
+    csv_path.write_bytes(content)
+
+    result = CliRunner().invoke(main, ["--csv", str(csv_path), "--output-dir", str(tmp_path / "output")])
+
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit), result.exception
+    assert f"Could not read {csv_path}" in result.output
+    assert message in result.output
+    assert fake_delineation == []
+
+
 def test_main_rejects_csv_without_required_columns(tmp_path):
     """
     delineate --csv with a file that lacks the id, lat and lon columns exits with status 1.
@@ -269,6 +328,40 @@ def test_main_point_without_id_is_delineated(fake_delineation, tmp_path):
 
     assert result.exit_code == 0, result.output
     assert len(fake_delineation) == 1
+
+
+@pytest.mark.parametrize(("id_arg", "expected"), [("", None), ("   ", None), (" x ", "x")])
+def test_main_point_id_is_stripped_and_blank_is_none(fake_delineation, monkeypatch, tmp_path, id_arg, expected):
+    """
+    --id is stripped of spaces, and a blank one is no id, so the outputs are named watershed.gpkg.
+
+    Before, --id "" wrote watershed_.gpkg.
+    """
+    ids = []
+    monkeypatch.setattr(delineator.cli, "write_outputs", lambda *args, **kwargs: ids.append(kwargs["id"]))
+
+    result = CliRunner().invoke(main, ["--point", *ICELAND_POINT, "--id", id_arg, "--output-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.output
+    assert ids == [expected]
+
+
+def test_main_output_dir_that_is_a_file_fails_before_delineating(fake_delineation, tmp_path):
+    """
+    An --output-dir that is a file is an error at once, not after the delineation.
+
+    Before, the delineation ran, and then the write failed with a warning
+    that blamed a file open in another program.
+    """
+    output_file = tmp_path / "output"
+    output_file.write_text("")
+
+    result = CliRunner().invoke(main, ["--point", *ICELAND_POINT, "--output-dir", str(output_file)])
+
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit), result.exception
+    assert f"The output directory is a file: {output_file}" in result.output
+    assert fake_delineation == []
 
 
 def test_main_exits_with_error_when_no_watershed_is_delineated(tmp_path):

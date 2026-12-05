@@ -5,14 +5,12 @@ missing or a catchment has no record, instead of raising.
 
 import sqlite3
 from contextlib import closing
-from pathlib import Path
 
 import pytest
-from platformdirs import user_data_dir
 from shapely import wkt
 
 import delineator.queries
-from delineator.data import _find_data_file, _get_data_dir
+from delineator.data import _find_data_file
 from delineator.queries import (_line_parts, get_hierarchical_basins, get_rivers, get_upstream_area,
                                 get_upstream_comids)
 from delineator.settings import DelineatorConfig
@@ -147,28 +145,3 @@ def test_line_parts_keeps_only_lines(clipped, expected):
         assert result.equals_exact(wkt.loads(expected), tolerance=0)
         assert result.geom_type == wkt.loads(expected).geom_type
 
-
-def test_get_data_dir_ignores_whitespace_only_env_var(monkeypatch):
-    """
-    A DELINEATOR_DATA_DIR containing only spaces is treated as unset.
-
-    _get_data_dir() must fall back to the platform default rather than use a
-    blank path.
-    """
-    monkeypatch.setenv("DELINEATOR_DATA_DIR", "   ")
-
-    result = _get_data_dir()
-
-    assert result == Path(user_data_dir("delineator", appauthor=False))
-
-
-def test_get_data_dir_strips_whitespace_around_env_var(monkeypatch, tmp_path):
-    """
-    Spaces around the DELINEATOR_DATA_DIR path are stripped.
-
-    Stray spaces are easy to pick up when setting an environment variable, for
-    example when copying a path.
-    """
-    monkeypatch.setenv("DELINEATOR_DATA_DIR", f"  {tmp_path}  ")
-
-    assert _get_data_dir() == tmp_path
