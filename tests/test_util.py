@@ -86,7 +86,9 @@ def test_delineator_config_coerces_string_paths_and_normalizes_output_format(tmp
         "rivers",
         "round_coordinates",
         "simplify",
+        "smooth",
         "snapping",
+        "verbose",
     ],
 )
 def test_delineator_config_rejects_non_bool_boolean_fields(field_name):
@@ -120,6 +122,12 @@ def test_delineator_config_rejects_non_bool_boolean_fields(field_name):
         ({"stream_threshold_km2": 0}, ValueError, "stream_threshold_km2 must be greater than 0"),
         ({"stream_threshold_km2": 60000}, ValueError, "must be less than or equal to 50000"),
         ({"output_format": "definitely_not_supported"}, ValueError, "Unsupported output_format"),
+        ({"output_format": 5}, TypeError, "output_format must be a string"),
+        ({"num_stream_orders": True}, TypeError, "num_stream_orders must be an int"),
+        ({"fill_area_max": math.nan}, ValueError, "fill_area_max must be a finite number"),
+        ({"search_dist": math.nan}, ValueError, "search_dist must be a finite number"),
+        ({"simplify_tolerance": math.inf}, ValueError, "simplify_tolerance must be a finite number"),
+        ({"stream_threshold_km2": math.nan}, ValueError, "stream_threshold_km2 must be a finite number"),
     ],
 )
 def test_delineator_config_validation_errors(kwargs, error_type, message):
@@ -128,10 +136,97 @@ def test_delineator_config_validation_errors(kwargs, error_type, message):
 
     Each case sets one bad value. Wrong types raise TypeError, and values out
     of range raise ValueError. bool is rejected for numeric options even though
-    it is a subclass of int in Python.
+    it is a subclass of int in Python. NaN, which passes every comparison-based
+    range check, and infinity are rejected too.
     """
     with pytest.raises(error_type, match=message):
         DelineatorConfig(**kwargs)
+
+
+@pytest.mark.parametrize(("kwargs", "error_type", "message"), [
+    ({"search_dist": -3}, ValueError, r"search_dist \(in km\) must be greater than 0"),
+    ({"rivers": "no"}, TypeError, "rivers must be a bool"),
+    ({"fill_area_max": math.nan}, ValueError, "fill_area_max must be a finite number"),
+    ({"output_dir": 123}, TypeError, "output_dir must be a pathlib.Path or string"),
+])
+def test_delineator_config_checks_options_changed_later(tmp_path, kwargs, error_type, message):
+    """
+    An option changed after the config is made gets the same checks as at construction.
+
+    The README shows configs being changed and reused. Before 3.0.0, a later
+    value wasn't checked at all. The old value stays when the new one is rejected.
+    """
+    config = DelineatorConfig(output_dir=tmp_path)
+    (name, value), = kwargs.items()
+    old_value = getattr(config, name)
+
+    with pytest.raises(error_type, match=message):
+        setattr(config, name, value)
+
+    assert getattr(config, name) == old_value
+
+
+def test_delineator_config_converts_paths_changed_later(monkeypatch, tmp_path):
+    """
+    A path set after the config is made becomes a Path, and a data_dir becomes custom.
+
+    Before 3.0.0, config.output_dir = "out" stored a string, so write_outputs
+    failed with an AttributeError, and a data_dir set later wasn't marked as
+    custom, so files downloaded into a version subfolder of it.
+    """
+    monkeypatch.delenv("DELINEATOR_DATA_DIR", raising=False)
+    config = DelineatorConfig(output_dir=tmp_path)
+    assert config.custom_data_dir is False
+
+    config.output_dir = str(tmp_path / "out")
+    config.data_dir = str(tmp_path / "data")
+
+    assert config.output_dir == tmp_path / "out"
+    assert config.data_dir == tmp_path / "data"
+    assert config.custom_data_dir is True
+
+    config.data_dir = None
+    assert config.data_dir == DelineatorConfig().data_dir
+    assert config.custom_data_dir is False
+
+    square = gpd.GeoDataFrame(geometry=[Polygon([(0, 0), (1, 0), (1, 1)])], crs="EPSG:4326")
+    write_outputs(square, None, None, config)
+    assert (tmp_path / "out" / "watershed.gpkg").exists()
+
+
+@pytest.mark.parametrize(("value", "expected"), [
+    ("false", False), ("FALSE", False), ("false ", False), (" 0", False), ("no", False), ("Off", False),
+    ("true", True), ("1", True), ("yes", True), ("ON ", True), ("", True), ("   ", True),
+])
+def test_auto_download_env_var_ignores_case_and_spaces(monkeypatch, value, expected):
+    """
+    DELINEATOR_AUTO_DOWNLOAD is read without case or surrounding spaces, and blank means unset.
+
+    On Windows, `set DELINEATOR_AUTO_DOWNLOAD=false && delineate ...` keeps the
+    space before &&. Before 3.0.0, "false " left downloads on, as did "no".
+    """
+    monkeypatch.setenv("DELINEATOR_AUTO_DOWNLOAD", value)
+
+    assert DelineatorConfig().auto_download is expected
+
+
+def test_auto_download_env_var_turns_downloads_off_for_an_unknown_value(monkeypatch, caplog):
+    """A value that isn't true or false turns downloads off, with a warning: they can be several GB."""
+    monkeypatch.setenv("DELINEATOR_AUTO_DOWNLOAD", "disabled")
+
+    with caplog.at_level("WARNING", logger="delineator.settings"):
+        assert DelineatorConfig().auto_download is False
+    assert "DELINEATOR_AUTO_DOWNLOAD='disabled'" in caplog.text
+
+
+def test_output_dir_env_var_ignores_surrounding_spaces(monkeypatch, tmp_path):
+    """DELINEATOR_OUTPUT_DIR is stripped like DELINEATOR_DATA_DIR, and a blank value means unset."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DELINEATOR_OUTPUT_DIR", f"  {tmp_path / 'out'}  ")
+    assert DelineatorConfig().output_dir == tmp_path / "out"
+
+    monkeypatch.setenv("DELINEATOR_OUTPUT_DIR", "   ")
+    assert DelineatorConfig().output_dir == tmp_path / "output"
 
 
 def test_delineator_config_treats_data_dir_env_var_as_custom(monkeypatch, tmp_path):
@@ -317,19 +412,18 @@ def test_config_parquet_without_pyarrow_raises_with_install_hint(no_pyarrow, out
         DelineatorConfig(output_format=output_format)
 
 
-def test_write_outputs_parquet_without_pyarrow_raises_with_install_hint(no_pyarrow, tmp_path):
+def test_changing_output_format_to_parquet_without_pyarrow_raises_with_install_hint(no_pyarrow, tmp_path):
     """
-    write_outputs checks for pyarrow too, since output_format can be changed after the config is made.
+    Changing output_format to parquet after the config is made checks for pyarrow, as the constructor does.
 
-    Nothing may be written.
+    Before 3.0.0, only write_outputs caught it, after the delineation.
+    The format stays as it was.
     """
     config = DelineatorConfig(output_dir=tmp_path, output_format="gpkg")
-    config.output_format = "parquet"
-    watershed_gdf = gpd.GeoDataFrame(geometry=[Polygon([(0, 0), (1, 0), (1, 1)])], crs="EPSG:4326")
 
     with pytest.raises(ImportError, match=r'pip install "delineator\[parquet\]"'):
-        write_outputs(watershed_gdf, None, None, config)
-    assert not list(tmp_path.iterdir())
+        config.output_format = "parquet"
+    assert config.output_format == "gpkg"
 
 
 def _precise_square_gdf():

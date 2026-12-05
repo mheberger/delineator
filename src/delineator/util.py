@@ -270,7 +270,8 @@ def write_outputs(watershed_gdf: gpd.GeoDataFrame | None = None,
                 layers[layer_name] = gdf
 
     if output_format in PARQUET_OUTPUT_FORMATS:
-        # DelineatorConfig checks this too, but output_format can be changed after it's created
+        # DelineatorConfig checks this whenever output_format is set; this is a
+        # cheap backstop, for a config copied or unpickled into a new environment
         _require_pyarrow()
         for layer_name, gdf in layers.items():
             if gdf is not None:

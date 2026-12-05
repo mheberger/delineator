@@ -304,7 +304,8 @@ There are three environment variables:
 - `DELINEATOR_DATA_DIR`: directory where input data files are saved
 - `DELINEATOR_OUTPUT_DIR`: directory where output files will be saved
 - `DELINEATOR_AUTO_DOWNLOAD`: whether to automatically download data files as 
-  they are needed
+  they are needed: `true` or `false` (also `1`/`0`, `yes`/`no`, `on`/`off`, in any
+  case). Any other value turns downloads off, with a warning.
 
 Environment variables work with the command-line interface or with 
 the Python functions (`delineate()`, `trace_downstream()`, `downloader()`). Note that 
@@ -357,7 +358,8 @@ config = DelineatorConfig(
 
 watershed_gdf, rivers_gdf, outlets_gdf = delineate(63.938, -21.004, config)
 
-# Config objects are mutable - update and reuse
+# Config objects are mutable - update and reuse. New values are checked
+# the same way as values passed to DelineatorConfig().
 config.rivers = False
 config.outlets = False
 config.output_format = "geojson"

@@ -219,6 +219,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   added only if no other handler would print the messages.
 - `verbose=False` now turns the messages off again. Before, after one call
   with `verbose=True`, every later call in the process printed them too.
+- `DelineatorConfig` now checks options that are changed after it is made,
+  as the README suggests doing, the same way as at construction. Before,
+  `config.output_dir = "out"` stored a string, and `write_outputs` failed
+  with an `AttributeError`; `config.data_dir = "D:/data"` was not marked as
+  a custom directory, so files downloaded into a `v4` subfolder of it; and
+  invalid values such as `config.search_dist = -3` were accepted.
+- `DelineatorConfig` accepted NaN and infinity for its numeric options.
+  NaN passed every range check, so `fill_area_max=float("nan")` filled
+  every hole, whatever its size. They are now a `ValueError`.
+- `DelineatorConfig` accepted `num_stream_orders=True`, and any value of
+  `verbose`. `output_format=5` raised an `AttributeError` instead of a
+  `TypeError`.
+- `DELINEATOR_AUTO_DOWNLOAD` is now read without case or surrounding
+  spaces, and `no` and `off` turn downloads off too. On Windows,
+  `set DELINEATOR_AUTO_DOWNLOAD=false && delineate ...` keeps the space
+  before `&&`, so the value was `false ` and downloads stayed on. A value
+  that isn't recognized now turns downloads off, with a warning. Spaces
+  around `DELINEATOR_OUTPUT_DIR` are ignored, as they were for
+  `DELINEATOR_DATA_DIR`.
 
 
 ## [2.2.6] - 2026-11-22

@@ -13,12 +13,17 @@ Allows the user to specify various options for the watershed delineation process
 such as the output format, whether to include rivers, directory locations, etc.
 """
 import importlib.util
+import logging
+import math
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 from platformdirs import user_data_dir
 
 from delineator.constants import PARQUET_OUTPUT_FORMATS, SUPPORTED_OUTPUT_FORMATS
+
+logger = logging.getLogger(__name__)
 
 
 def _require_pyarrow() -> None:
@@ -37,16 +42,23 @@ def _require_pyarrow() -> None:
 
 
 def _default_auto_download() -> bool:
-    custom = os.environ.get("DELINEATOR_AUTO_DOWNLOAD")
+    """
+    The DELINEATOR_AUTO_DOWNLOAD environment variable as a bool: True if unset or blank.
 
-    if custom is None:
+    Case and surrounding spaces are ignored. That matters on Windows, where
+    ``set DELINEATOR_AUTO_DOWNLOAD=false && delineate ...`` keeps the space
+    before ``&&`` in the value. Any other value than true/false, 1/0, yes/no
+    or on/off is taken as false, with a warning: someone who set the variable
+    most likely meant to turn downloads off, and they can be several GB.
+    """
+    raw = os.environ.get("DELINEATOR_AUTO_DOWNLOAD", "")
+    value = raw.strip().lower()
+    if value in ("", "1", "true", "yes", "on"):
         return True
-
-    if custom.lower() == "false":
-        return False
-    if custom == "0":
-        return False
-    return True
+    if value not in ("0", "false", "no", "off"):
+        logger.warning(f"DELINEATOR_AUTO_DOWNLOAD={raw!r} is not true or false (or 1/0, yes/no, "
+                       f"on/off), so automatic downloads are off.")
+    return False
 
 
 def _resolve_default_data_dir() -> tuple[Path, bool]:
@@ -66,10 +78,18 @@ def _resolve_default_data_dir() -> tuple[Path, bool]:
 
 def _default_output_dir() -> Path:
     # Not created here: write_outputs creates it when it writes something.
-    custom = os.environ.get("DELINEATOR_OUTPUT_DIR")
+    # Blank or padded values are handled as for DELINEATOR_DATA_DIR.
+    custom = os.environ.get("DELINEATOR_OUTPUT_DIR", "").strip()
     if custom:
         return Path(custom).expanduser()
     return Path.cwd() / "output"
+
+
+# The options that must be bools
+_BOOL_OPTIONS = frozenset({
+    "auto_download", "cache", "calc_area", "clean", "fill", "high_res", "outlets",
+    "rivers", "round_coordinates", "simplify", "smooth", "snapping", "verbose",
+})
 
 
 @dataclass
@@ -84,7 +104,9 @@ class DelineatorConfig:
         watershed delineation. You can also download the data files ahead of
         time; see `delineator.downloader()`.
         DEFAULT = True, unless the DELINEATOR_AUTO_DOWNLOAD environment
-        variable is set to "false" or "0".
+        variable is set to false, 0, no or off (in any case). Any value
+        other than these or true, 1, yes or on also turns downloads off,
+        with a warning.
 
     cache : bool
         If True, the script will cache the results of the dissolve operation
@@ -265,70 +287,77 @@ class DelineatorConfig:
     stream_threshold_km2: float = 25.0
     verbose: bool = False
 
-    def __post_init__(self) -> None:
-        self._resolve_data_dir()
-        self.output_dir = self._coerce_path(self.output_dir, "output_dir")
+    def __setattr__(self, name: str, value: Any) -> None:
+        """
+        Check each option as it is set, in __init__ and afterwards.
 
-        self.output_format = self.output_format.lower().lstrip(".")
+        Configs are meant to be changed and reused between calls (see the
+        README), so a new value gets the same checks and conversions as one
+        given to the constructor: ``config.output_dir = "out"`` stores a
+        Path, and ``config.data_dir = "D:/data"`` marks it as custom.
+        """
+        if name == "data_dir":
+            value, custom = self._resolve_data_dir(value)
+            object.__setattr__(self, "custom_data_dir", custom)
+        else:
+            value = self._validated(name, value)
+        object.__setattr__(self, name, value)
 
-        self._validate_bool("auto_download", self.auto_download)
-        self._validate_bool("cache", self.cache)
-        self._validate_bool("calc_area", self.calc_area)
-        self._validate_bool("clean", self.clean)
-        self._validate_bool("fill", self.fill)
-        self._validate_bool("high_res", self.high_res)
-        self._validate_bool("outlets", self.outlets)
-        self._validate_bool("rivers", self.rivers)
-        self._validate_bool("round_coordinates", self.round_coordinates)
-        self._validate_bool("simplify", self.simplify)
-        self._validate_bool("smooth", self.smooth)
-        self._validate_bool("snapping", self.snapping)
+    def _validated(self, name: str, value: Any) -> Any:
+        """Check a new value for the option *name*, and return it in its standard type."""
+        if name in _BOOL_OPTIONS:
+            if not isinstance(value, bool):
+                raise TypeError(f"{name} must be a bool.")
 
-        self.fill_area_max = self._coerce_float(
-            self.fill_area_max,
-            "fill_area_max",
-        )
-        if self.fill_area_max < 0:
-            raise ValueError("fill_area_max must be greater than or equal to 0.")
+        elif name == "output_dir":
+            value = self._coerce_path(value, name)
 
-        if not isinstance(self.num_stream_orders, int):
-            raise TypeError("num_stream_orders must be an int.")
-        if self.num_stream_orders < 1:
-            raise ValueError("num_stream_orders must be greater than or equal to 1.")
+        elif name == "output_format":
+            if not isinstance(value, str):
+                raise TypeError("output_format must be a string.")
+            value = value.lower().lstrip(".")
+            if value not in SUPPORTED_OUTPUT_FORMATS:
+                valid_formats = ", ".join(sorted(SUPPORTED_OUTPUT_FORMATS))
+                raise ValueError(
+                    f"Unsupported output_format: {value!r}. "
+                    f"Supported formats are: {valid_formats}."
+                )
+            # Fail now, not after a long delineation, if parquet can't be written
+            if value in PARQUET_OUTPUT_FORMATS:
+                _require_pyarrow()
 
-        self.search_dist = self._coerce_float(self.search_dist, "search_dist")
-        if self.search_dist <= 0:
-            raise ValueError("search_dist (in km) must be greater than 0.")
-        if self.search_dist > 50:
-            raise ValueError("search_dist (in km) must be less than or equal to 50.")
+        elif name == "num_stream_orders":
+            # bool is a subclass of int, but True is not a number of stream orders
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise TypeError("num_stream_orders must be an int.")
+            if value < 1:
+                raise ValueError("num_stream_orders must be greater than or equal to 1.")
 
-        self.simplify_tolerance = self._coerce_float(
-            self.simplify_tolerance,
-            "simplify_tolerance",
-        )
-        if self.simplify_tolerance < 0:
-            raise ValueError("simplify_tolerance must be greater than or equal to 0.")
+        elif name == "fill_area_max":
+            value = self._coerce_float(value, name)
+            if value < 0:
+                raise ValueError("fill_area_max must be greater than or equal to 0.")
 
-        self.stream_threshold_km2 = self._coerce_float(
-            self.stream_threshold_km2,
-            "stream_threshold_km2",
-        )
-        if self.stream_threshold_km2 <= 0:
-            raise ValueError("stream_threshold_km2 must be greater than 0.")
-        if self.stream_threshold_km2 > 50000:
-            raise ValueError("stream_threshold_km2 must be less than or equal to 50000.")
+        elif name == "search_dist":
+            value = self._coerce_float(value, name)
+            if value <= 0:
+                raise ValueError("search_dist (in km) must be greater than 0.")
+            if value > 50:
+                raise ValueError("search_dist (in km) must be less than or equal to 50.")
 
-        if not isinstance(self.output_format, str):
-            raise TypeError("output_format must be a string.")
-        if self.output_format not in SUPPORTED_OUTPUT_FORMATS:
-            valid_formats = ", ".join(sorted(SUPPORTED_OUTPUT_FORMATS))
-            raise ValueError(
-                f"Unsupported output_format: {self.output_format!r}. "
-                f"Supported formats are: {valid_formats}."
-            )
-        # Fail now, not after a long delineation, if parquet can't be written
-        if self.output_format in PARQUET_OUTPUT_FORMATS:
-            _require_pyarrow()
+        elif name == "simplify_tolerance":
+            value = self._coerce_float(value, name)
+            if value < 0:
+                raise ValueError("simplify_tolerance must be greater than or equal to 0.")
+
+        elif name == "stream_threshold_km2":
+            value = self._coerce_float(value, name)
+            if value <= 0:
+                raise ValueError("stream_threshold_km2 must be greater than 0.")
+            if value > 50000:
+                raise ValueError("stream_threshold_km2 must be less than or equal to 50000.")
+
+        return value
 
     @staticmethod
     def _coerce_path(value: Path | str, name: str) -> Path:
@@ -342,36 +371,35 @@ class DelineatorConfig:
     def _coerce_float(value: float | int, name: str) -> float:
         if isinstance(value, bool):
             raise TypeError(f"{name} must be a number, not bool.")
-        if isinstance(value, int | float):
-            return float(value)
-        raise TypeError(f"{name} must be a number.")
+        if not isinstance(value, int | float):
+            raise TypeError(f"{name} must be a number.")
+        value = float(value)
+        # NaN would pass every range check below, since all comparisons with
+        # it are False. fill_area_max=0 already means "fill every hole".
+        if not math.isfinite(value):
+            raise ValueError(f"{name} must be a finite number, not {value}.")
+        return value
 
-    @staticmethod
-    def _validate_bool(name: str, value: bool) -> None:
-        if not isinstance(value, bool):
-            raise TypeError(f"{name} must be a bool.")
-
-    def _resolve_data_dir(self) -> None:
+    @classmethod
+    def _resolve_data_dir(cls, data_dir: Path | str | None) -> tuple[Path, bool]:
         """
-        Resolve data_dir and record whether it is user-supplied ("custom").
+        Resolve data_dir, and whether it is user-supplied ("custom").
 
         Precedence:
-          1. An explicit data_dir argument           -> custom (flat layout)
+          1. An explicit data_dir                    -> custom (flat layout)
           2. The DELINEATOR_DATA_DIR environment var  -> custom (flat layout)
           3. The platform user-data directory         -> managed default (versioned)
 
         For a custom directory the data files are read and written directly in
         that directory. For the managed default they live in a version-named
         subfolder (DATA_DIR_NAME) so data updates land in a fresh folder; see
-        download._local_path and data._warn_stale_data.
+        download._local_path and data._warn_stale_data. Setting data_dir to
+        None after construction goes back to the default.
 
         The directory isn't created here: download._download_file creates it
         when it first downloads a file. Making a config has no side effects.
         """
-        if self.data_dir is not None:
-            self.custom_data_dir = True
-            self.data_dir = self._coerce_path(self.data_dir, "data_dir")
-            return
-
-        self.data_dir, self.custom_data_dir = _resolve_default_data_dir()
+        if data_dir is None:
+            return _resolve_default_data_dir()
+        return cls._coerce_path(data_dir, "data_dir"), True
         

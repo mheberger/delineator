@@ -732,9 +732,8 @@ def downloader(basin: int, data_dir: str | None = None) -> dict | None:
     >>> from delineator import downloader
     >>> paths = downloader(basin=56, data_dir="path/to/data/directory")
     """
-    # Pass data_dir to the constructor, not set it afterwards, so the config
-    # marks it as a custom (flat) directory, the same as delineate() does.
-    # Otherwise the files would download into a v3/ subfolder of data_dir.
+    # A data_dir given here is custom (flat), the same as in delineate(), so
+    # the files download into it, not into a version subfolder of it
     config = DelineatorConfig(data_dir=data_dir)
 
     # Check that the megabasin is valid
