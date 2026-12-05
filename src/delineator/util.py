@@ -194,7 +194,8 @@ def write_outputs(watershed_gdf: gpd.GeoDataFrame | None = None,
     Files go in ``config.output_dir`` in the format ``config.output_format``.
     GeoPackage (``gpkg``) writes a single file with one layer for each input:
     ``watershed.gpkg``, or ``flowpath.gpkg`` when there is a flow path and no
-    watershed. Other formats write one file per layer: ``watershed``,
+    watershed. An existing GeoPackage of that name is replaced, not added
+    to. Other formats write one file per layer: ``watershed``,
     ``rivers``, ``outlets`` and ``flowpath``. Supported formats include:
 
     - shapefile: ``shp``
@@ -285,6 +286,11 @@ def write_outputs(watershed_gdf: gpd.GeoDataFrame | None = None,
         # Name the file after what it holds: a flow path on its own, or a watershed
         stem = "flowpath" if watershed_gdf is None and flowpath_gdf is not None else "watershed"
         output_path = output_dir / f"{stem}{suffix}.gpkg"
+
+        # GDAL replaces an existing GeoPackage's layers one at a time, so any
+        # layer not written here (rivers=False, or a coastal outlet with no
+        # rivers) would survive from an earlier run. Start a new file instead.
+        output_path.unlink(missing_ok=True)
 
         for layer_name, gdf in layers.items():
             if gdf is not None:

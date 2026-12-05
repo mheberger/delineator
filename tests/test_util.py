@@ -7,7 +7,7 @@ import math
 from pathlib import Path
 import geopandas as gpd
 import pytest
-from shapely.geometry import LineString, MultiPolygon, Polygon
+from shapely.geometry import LineString, MultiPolygon, Point, Polygon
 
 from delineator.constants import KM_PER_DEGREE
 from delineator.settings import DelineatorConfig
@@ -349,6 +349,29 @@ def test_write_outputs_keeps_precision_when_round_coordinates_false(tmp_path):
 
     written = gpd.read_file(tmp_path / "watershed.gpkg", layer="watershed")
     assert written.geometry.iloc[0].exterior.coords[0] == (0.1234567, 0.1234567)
+
+
+def test_write_outputs_gpkg_replaces_layers_from_an_earlier_run(tmp_path):
+    """
+    Writing a GeoPackage again leaves out the layers that weren't written this time.
+
+    GDAL replaces a GeoPackage's layers one at a time, so before 3.0.0 a run
+    with rivers=False, or for a coastal outlet with no rivers, kept the rivers
+    and outlets from an earlier run in the same file, beside the new watershed.
+    """
+    config = DelineatorConfig(output_dir=tmp_path, output_format="gpkg")
+    first = _precise_square_gdf()
+    second = gpd.GeoDataFrame({"area": [2.0]}, geometry=[Polygon([(0, 0), (2, 0), (2, 2), (0, 2)])],
+                              crs="EPSG:4326")
+    rivers_gdf = gpd.GeoDataFrame(geometry=[LineString([(0, 0), (1, 1)])], crs="EPSG:4326")
+    outlets_gdf = gpd.GeoDataFrame(geometry=[Point(0, 0)], crs="EPSG:4326")
+
+    write_outputs(first, rivers_gdf, outlets_gdf, config, id="x")
+    write_outputs(second, None, None, config, id="x")
+
+    output_path = tmp_path / "watershed_x.gpkg"
+    assert gpd.list_layers(output_path)["name"].tolist() == ["watershed"]
+    assert gpd.read_file(output_path, layer="watershed")["area"].tolist() == [2.0]
 
 
 def test_write_outputs_with_all_layers_none_writes_nothing(tmp_path, caplog):

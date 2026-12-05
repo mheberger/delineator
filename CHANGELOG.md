@@ -163,6 +163,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `delineate()` returned the reach as a 0 km "river": a point, or an empty
   line, where the reach met the watershed. That reach is not in the
   watershed, so the rivers are now `None`.
+- Writing a GeoPackage over one from an earlier run kept the old file's
+  layers that weren't written again. After `delineate --point A` then
+  `delineate --point B --rivers false`, `watershed.gpkg` held B's watershed
+  with A's rivers and outlets. `write_outputs` now replaces the file. Code
+  that called it more than once to add layers to one GeoPackage must now
+  write them all in one call.
 
 
 ## [2.2.6] - 2026-11-22
