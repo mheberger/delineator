@@ -1,7 +1,6 @@
 """
 Command Line Interface for delineator
 """
-from pathlib import Path
 import click
 import pandas as pd
 import logging
@@ -138,10 +137,12 @@ def main(point, id, outlets_csv, data_dir, auto_download, high_res, output_dir,
         "verbose": verbose,
     }
 
+    # As given: DelineatorConfig makes them Paths, and rejects a blank one,
+    # which Path() would make the working directory
     if data_dir is not None:
-        config_kwargs["data_dir"] = Path(data_dir)
+        config_kwargs["data_dir"] = data_dir
     if output_dir is not None:
-        config_kwargs["output_dir"] = Path(output_dir)
+        config_kwargs["output_dir"] = output_dir
     if auto_download is not None:
         config_kwargs["auto_download"] = auto_download
 
@@ -221,7 +222,11 @@ def delineator_download(basin, data_dir):
 
     # Leave data_dir as None for the default, so the files go in its version
     # subfolder. The first download creates the directory if it doesn't exist.
-    paths = downloader(int(basin), data_dir)
+    try:
+        paths = downloader(int(basin), data_dir)
+    except (ValueError, TypeError) as e:
+        # A blank --data-dir
+        raise click.ClickException(str(e)) from e
     missing = [name for name, path in (paths or {}).items() if path is None]
     if paths is None or missing:
         raise click.ClickException(

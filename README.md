@@ -359,7 +359,8 @@ config = DelineatorConfig(
 watershed_gdf, rivers_gdf, outlets_gdf = delineate(63.938, -21.004, config)
 
 # Config objects are mutable - update and reuse. New values are checked
-# the same way as values passed to DelineatorConfig().
+# the same way as values passed to DelineatorConfig(), and a misspelled
+# option, such as config.highres, is an AttributeError.
 config.rivers = False
 config.outlets = False
 config.output_format = "geojson"

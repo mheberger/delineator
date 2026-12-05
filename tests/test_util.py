@@ -292,6 +292,66 @@ def test_delineator_config_ignores_whitespace_only_data_dir_env_var(monkeypatch,
     assert not platform_dir.exists()
 
 
+def test_delineator_config_expands_a_leading_tilde_in_paths(monkeypatch, tmp_path):
+    """
+    A leading ~ in data_dir or output_dir is the home directory, as it is in DELINEATOR_DATA_DIR.
+
+    Before, "~/out" was a folder named "~" in the working directory. The home
+    directory is tmp_path here: Windows looks up USERPROFILE, and the others HOME.
+    """
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+
+    config = DelineatorConfig(data_dir="~/gis/data", output_dir=Path("~", "out"))
+    assert config.data_dir == tmp_path / "gis" / "data"
+    assert config.output_dir == tmp_path / "out"
+
+    config.output_dir = "~/later"
+    assert config.output_dir == tmp_path / "later"
+
+
+@pytest.mark.parametrize("name", ["data_dir", "output_dir"])
+@pytest.mark.parametrize("blank", ["", "  "])
+def test_delineator_config_rejects_a_blank_path(name, blank):
+    """A blank data_dir or output_dir is an error: Path("") would quietly be the working directory."""
+    with pytest.raises(ValueError, match=f"{name} is blank"):
+        DelineatorConfig(**{name: blank})
+
+
+@pytest.mark.parametrize(("typo", "hint"), [
+    ("highres", " Did you mean 'high_res'?"),
+    ("stream_threshold", " Did you mean 'stream_threshold_km2'?"),
+    ("colour", ""),
+])
+def test_delineator_config_rejects_a_misspelled_option(typo, hint):
+    """
+    Setting an option that doesn't exist is an AttributeError that suggests the nearest option.
+
+    Before, config.highres = False added an attribute that nothing read, and
+    the delineation ran in high-res mode without a word.
+    """
+    config = DelineatorConfig()
+
+    with pytest.raises(AttributeError) as excinfo:
+        setattr(config, typo, False)
+
+    assert str(excinfo.value) == f"DelineatorConfig has no option {typo!r}.{hint}"
+    assert not hasattr(config, typo)
+
+
+def test_delineator_config_custom_data_dir_follows_data_dir_only(tmp_path):
+    """custom_data_dir can't be set by hand; it changes with data_dir, and copies keep it."""
+    config = DelineatorConfig(data_dir=tmp_path)
+
+    with pytest.raises(AttributeError, match="Set data_dir instead"):
+        config.custom_data_dir = False
+
+    assert config.custom_data_dir is True
+    assert dataclasses.replace(config).custom_data_dir is True
+    config.data_dir = None
+    assert config.custom_data_dir is False
+
+
 def test_delineator_config_uses_output_dir_environment_variable(monkeypatch, tmp_path):
     """
     DelineatorConfig takes its default output_dir from DELINEATOR_OUTPUT_DIR.

@@ -143,6 +143,10 @@ def _get_upstream_union(basins_db_path: Path, home_unit_catchment: int, basins_d
 _verbose_handler: logging.Handler | None = None
 _level_before_verbose: int | None = None
 
+# trace_downstream's warning when the point has no flow path
+_NO_FLOW_PATH = ("No flow path to trace from this point: the water there flows "
+                 "straight into the sea or an inland sink.")
+
 
 def _handlers_above(log: logging.Logger) -> list[logging.Handler]:
     """The handlers that a record from *log* reaches, following propagation up to the root."""
@@ -175,7 +179,9 @@ def _enable_verbose_logging(config: DelineatorConfig) -> None:
         if pkg_logger.getEffectiveLevel() > logging.INFO:
             _level_before_verbose = pkg_logger.level
             pkg_logger.setLevel(logging.INFO)
-        others = [h for h in _handlers_above(pkg_logger) if h is not _verbose_handler]
+        # A NullHandler prints nothing, so it doesn't count as logging set up
+        others = [h for h in _handlers_above(pkg_logger)
+                  if h is not _verbose_handler and not isinstance(h, logging.NullHandler)]
         if others and _verbose_handler is not None:
             # The program has set up logging since: its handlers print the messages
             pkg_logger.removeHandler(_verbose_handler)
@@ -684,8 +690,7 @@ def trace_downstream(lat: float, lng: float, config: DelineatorConfig | None = N
     if not records:
         # The point is on the last cell of a river (its mouth, or the bottom
         # of a sink), or just offshore of a cell that drains straight into the sea.
-        logger.warning("No flow path to trace from this point: the water there flows "
-                       "straight into the sea or an inland sink.")
+        logger.warning(_NO_FLOW_PATH)
         return None
 
     path_gdf = gpd.GeoDataFrame(records, crs='EPSG:4326')
@@ -702,6 +707,13 @@ def trace_downstream(lat: float, lng: float, config: DelineatorConfig | None = N
         path_gdf.geometry = path_gdf.geometry.apply(_smooth_river_geometry)
     if config.round_coordinates:
         path_gdf['geometry'] = shapely.set_precision(path_gdf['geometry'], grid_size=10 ** -ROUNDING_DECIMALS)
+        # A segment shorter than the rounding is now an empty line: the stub
+        # from a point a few cm from the center of a river mouth cell, such as
+        # that center rounded to 6 decimals. Its length was rounded to 0 above.
+        path_gdf = path_gdf[~path_gdf.geometry.is_empty].reset_index(drop=True)
+        if path_gdf.empty:
+            logger.warning(_NO_FLOW_PATH)
+            return None
 
     return path_gdf
 

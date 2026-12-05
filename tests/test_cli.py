@@ -161,6 +161,24 @@ def test_main_does_not_need_a_data_dir_for_the_bundled_iceland_data(tmp_path):
     assert (tmp_path / "output" / "watershed.gpkg").exists()
 
 
+def test_blank_data_dir_is_an_error_not_the_working_directory(fake_delineation, tmp_path):
+    """
+    --data-dir "" is a one-line error in both commands, not the working directory.
+
+    Before, the CLI made it Path(""), which is ".", so files downloaded into
+    whatever folder the command ran in.
+    """
+    download = CliRunner().invoke(delineator_download, ["--basin", "27", "--data-dir", ""])
+    delineate = CliRunner().invoke(main, ["--point", *ICELAND_POINT, "--data-dir", "",
+                                          "--output-dir", str(tmp_path)])
+
+    for result in (download, delineate):
+        assert result.exit_code == 1
+        assert isinstance(result.exception, SystemExit), result.exception
+        assert "data_dir is blank" in result.output
+    assert fake_delineation == []
+
+
 def test_download_data_rejects_invalid_basin(tmp_path):
     """
     delineator_download with an ID that isn't a megabasin fails with a usage error.

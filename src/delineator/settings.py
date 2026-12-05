@@ -12,6 +12,7 @@ including:
 Allows the user to specify various options for the watershed delineation process
 such as the output format, whether to include rivers, directory locations, etc.
 """
+import difflib
 import importlib.util
 import logging
 import math
@@ -138,7 +139,8 @@ class DelineatorConfig:
         macOS:   ~/Library/Application Support/delineator
         Files in the platform default directory go in a subfolder named for
         the data version, even if you give that directory explicitly; any
-        other directory you provide is used as is.
+        other directory you provide is used as is. A leading ~ is your home
+        directory, as in "~/gis/delineator_data".
 
     high_res : bool
         If True, the script will split the unit catchment around
@@ -175,6 +177,7 @@ class DelineatorConfig:
     output_dir : Path or str
         Directory where `write_outputs` saves the output files. Created when
         `write_outputs` first writes to it, not when the config is made.
+        A leading ~ is your home directory.
         DEFAULT = the DELINEATOR_OUTPUT_DIR environment variable if set,
         otherwise an "output" folder in the current working directory.
 
@@ -270,7 +273,9 @@ class DelineatorConfig:
     cache: bool = False
     calc_area: bool = True
     clean: bool = True
-    custom_data_dir: bool = field(init=False, default=False)
+    # Set with data_dir, by __setattr__. With no default, __init__ never sets
+    # it, so it can't undo data_dir's setting, wherever the two are declared.
+    custom_data_dir: bool = field(init=False)
     data_dir: Path | str | None = None
     fill: bool = True
     fill_area_max: float = 1.0
@@ -297,7 +302,18 @@ class DelineatorConfig:
         README), so a new value gets the same checks and conversions as one
         given to the constructor: ``config.output_dir = "out"`` stores a
         Path, and ``config.data_dir = "D:/data"`` marks it as custom.
+
+        A name that isn't an option, such as the typo ``config.highres``, is
+        an AttributeError, as it is a TypeError in the constructor. It would
+        otherwise be a new attribute that nothing reads. custom_data_dir
+        can't be set: it follows from data_dir.
         """
+        if name not in self.__dataclass_fields__:
+            close = difflib.get_close_matches(name, self.__dataclass_fields__, n=1)
+            hint = f" Did you mean {close[0]!r}?" if close else ""
+            raise AttributeError(f"DelineatorConfig has no option {name!r}.{hint}")
+        if name == "custom_data_dir":
+            raise AttributeError("custom_data_dir follows from data_dir. Set data_dir instead.")
         if name == "data_dir":
             value, custom = self._resolve_data_dir(value)
             object.__setattr__(self, "custom_data_dir", custom)
@@ -363,10 +379,19 @@ class DelineatorConfig:
 
     @staticmethod
     def _coerce_path(value: Path | str, name: str) -> Path:
-        if isinstance(value, Path):
-            return value
+        """
+        Return *value* as a Path, with a leading ~ expanded, as for the environment variables.
+
+        Without the expansion, "~/out" was a folder named "~" in the working
+        directory. A blank string is an error: Path("") is the working
+        directory, which is rarely what was meant.
+        """
         if isinstance(value, str):
-            return Path(value)
+            if not value.strip():
+                raise ValueError(f"{name} is blank. Give a directory, or leave it out to use the default.")
+            value = Path(value)
+        if isinstance(value, Path):
+            return value.expanduser()
         raise TypeError(f"{name} must be a pathlib.Path or string.")
 
     @staticmethod

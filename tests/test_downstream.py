@@ -221,6 +221,31 @@ def test_trace_downstream_returns_none_when_there_is_no_path(point, message, cap
     assert message in caplog.text
 
 
+def test_trace_downstream_from_a_river_mouth_center_rounded_to_6_decimals_has_no_path(caplog):
+    """
+    From a point a fraction of a micro-degree from the center of a river mouth cell, there is no path.
+
+    The point is the mouth cell's center rounded to 6 decimals, as in the
+    outputs. The stub from it to the center is shorter than that rounding,
+    and the coordinates were rounded at the end, so trace_downstream()
+    returned it as a LINESTRING EMPTY, which the web app can't zoom to. It now
+    says there is no path, as it does from the center itself.
+    """
+    coords, _, _ = _trace_flow_path(27, *SEASIDE, DelineatorConfig())
+    x, y = coords[-1]
+    lat, lng = round(y, 6), round(x, 6)
+    assert (lng, lat) != (x, y)
+
+    with caplog.at_level(logging.WARNING):
+        assert trace_downstream(lat, lng) is None
+    assert "flows straight into the sea" in caplog.text
+
+    # Without the rounding, the stub is kept
+    unrounded = trace_downstream(lat, lng, DelineatorConfig(round_coordinates=False))
+    assert unrounded["type"].tolist() == ["raster"]
+    assert not unrounded.geometry.iloc[0].is_empty
+
+
 def test_trace_downstream_simplify_keeps_the_lengths_and_the_joins():
     """
     Simplifying removes vertices but keeps the segment lengths, which are measured first, and the joins.

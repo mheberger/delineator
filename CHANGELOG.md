@@ -117,7 +117,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   MERIT-Basins and are licensed under CC BY-NC-SA 4.0, not MIT. Before, the
   package declared only the MIT license. Its license is now
   `MIT AND CC-BY-NC-SA-4.0`, and a new `LICENSE-DATA` file gives the
-  sources, the changes made to them, and how to cite them.
+  sources, the changes made to them, and how to cite them. Building the
+  package needs hatchling 1.27 or later, the first to write core metadata
+  2.4, which has the fields for them.
 - `write_outputs` now respects `round_coordinates=False`. Before, it always
   rounded the watershed and river coordinates to 6 decimal places, and it did
   so in place, changing the GeoDataFrames passed to it.
@@ -248,7 +250,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `config.output_dir = "out"` stored a string, and `write_outputs` failed
   with an `AttributeError`; `config.data_dir = "D:/data"` was not marked as
   a custom directory, so files downloaded into a `v4` subfolder of it; and
-  invalid values such as `config.search_dist = -3` were accepted.
+  invalid values such as `config.search_dist = -3` were accepted. A
+  misspelled option, such as `config.highres = False`, is now an
+  `AttributeError` that suggests `high_res`. Before, it added an attribute
+  that nothing read.
+- A leading `~` in `data_dir` or `output_dir` is now the home directory, as
+  it already was in `DELINEATOR_DATA_DIR` and `DELINEATOR_OUTPUT_DIR`.
+  `DelineatorConfig(output_dir="~/out")` wrote to a folder named `~` in the
+  working directory. A blank `data_dir` or `output_dir` is now a
+  `ValueError`; it was the working directory, so `--data-dir ""` downloaded
+  the data files into whatever folder the command ran in.
 - A copy of a default config made with `dataclasses.replace()` or
   `copy.replace()` looked for data files in the platform data directory
   itself instead of its `v4` subfolder, so it downloaded them again.

@@ -894,6 +894,22 @@ def test_verbose_adds_a_console_handler_only_when_logging_is_not_set_up(pkg_logg
     assert stream.getvalue() == "hello\n"
 
 
+def test_verbose_prints_when_logging_has_only_a_null_handler(pkg_logger):
+    """
+    A NullHandler prints nothing, so with only that set up, verbose=True still adds its console handler.
+
+    Before, the NullHandler counted as the program's logging, and verbose=True
+    printed nothing.
+    """
+    _cut_off(pkg_logger)
+    pkg_logger.addHandler(logging.NullHandler())
+
+    _set_verbose(True)
+
+    assert delineator.core._verbose_handler is not None
+    assert delineator.core._verbose_handler in pkg_logger.handlers
+
+
 def test_verbose_false_undoes_verbose_true(pkg_logger):
     """
     verbose=True adds a console handler when nothing else prints, and verbose=False removes it.
