@@ -865,7 +865,7 @@ function showWatershed(lat, lng, data) {
   let riverCount = null;
   if (data.rivers) {
     const features = data.rivers.features || [];
-    riverCount = features.length - 1;
+    riverCount = features.length;
     riversLayer = L.geoJSON(data.rivers, { style: riverStyle(features) }).addTo(map);
   }
 

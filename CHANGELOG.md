@@ -234,6 +234,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The cache (`cache=True`, the web app's default) is now safe to use from
   several threads, as the web app does. One request could evict an entry
   that another had just found, which then failed with a `KeyError`.
+- The web app:
+  - "River reaches returned" was one short: 10 for 11 reaches, and 0 for
+    a watershed with one.
 - `DelineatorConfig` accepted NaN and infinity for its numeric options.
   NaN passed every range check, so `fill_area_max=float("nan")` filled
   every hole, whatever its size. They are now a `ValueError`.
