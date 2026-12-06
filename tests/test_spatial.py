@@ -1,7 +1,16 @@
 import sqlite3
+import warnings
+from contextlib import closing
 import geopandas as gpd
-from delineator.spatial import _find_with_geopandas, _get_rtree_table, _point_in_polygon_analysis
-from shapely.geometry import Point
+import numpy as np
+import pytest
+from delineator.spatial import (
+    _find_with_geopandas,
+    _get_rtree_table,
+    _point_in_polygon_analysis,
+    _sql_in_list,
+)
+from shapely.geometry import Point, box
 from pathlib import Path
 
 
@@ -18,10 +27,10 @@ def test_find_with_geopandas():
     is tried. Note that shapely points are (lng, lat).
     """
     dbfile = MYDIR / "src" / "delineator" / "data" / "basins27.db"
-    conn = sqlite3.connect(dbfile)
-    mypoint = Point(-21.004, 63.938)
-    result = _find_with_geopandas(conn, mypoint, "l0_basins", "geometry", "comid", 1000)
-    assert result == 27001411
+    with closing(sqlite3.connect(dbfile)) as conn:
+        mypoint = Point(-21.004, 63.938)
+        result = _find_with_geopandas(conn, mypoint, "l0_basins", "geometry", "comid", 1000)
+        assert result == 27001411
 
 
 def test_point_in_polygon_analysis():
@@ -33,10 +42,10 @@ def test_point_in_polygon_analysis():
     switched on. A point inside a catchment must still give an exact match.
     """
     dbfile = MYDIR / "src" / "delineator" / "data" / "basins27.db"
-    conn = sqlite3.connect(dbfile)
-    mypoint = Point(-21.004, 63.938)
-    result = _point_in_polygon_analysis(conn, mypoint, "l0_basins", "geometry", "comid", 1000)
-    assert result == 27001411
+    with closing(sqlite3.connect(dbfile)) as conn:
+        mypoint = Point(-21.004, 63.938)
+        result = _point_in_polygon_analysis(conn, mypoint, "l0_basins", "geometry", "comid", 1000)
+        assert result == 27001411
 
 
 def test_find_bad_point():
@@ -48,12 +57,12 @@ def test_find_bad_point():
     relies on getting None here so it can log a warning and return no result.
     """
     dbfile = MYDIR / "src" / "delineator" / "data" / "basins27.db"
-    conn = sqlite3.connect(dbfile)
-    mypoint = Point(-100.004, 73.938)
-    result = _point_in_polygon_analysis(
-        conn, mypoint, "l0_basins", "geometry", "comid", 1000
-    )
-    assert result is None
+    with closing(sqlite3.connect(dbfile)) as conn:
+        mypoint = Point(-100.004, 73.938)
+        result = _point_in_polygon_analysis(
+            conn, mypoint, "l0_basins", "geometry", "comid", 1000
+        )
+        assert result is None
 
 
 # ── megabasins.db regression tests ───────────────
@@ -102,7 +111,7 @@ def test_megabasins_rtree_matches_table():
     slightly larger than the exact float64 bounds.
     """
     from delineator.constants import MEGABASINS_DB_FILE
-    with sqlite3.connect(MEGABASINS_DB_FILE) as conn:
+    with closing(sqlite3.connect(MEGABASINS_DB_FILE)) as conn:
         rtree = {pkid: (xmin, xmax, ymin, ymax) for pkid, xmin, xmax, ymin, ymax in
                  conn.execute("SELECT pkid, xmin, xmax, ymin, ymax FROM idx_megabasins_geometry")}
     for rowid, basin, geom in _megabasin_rows():
@@ -128,7 +137,7 @@ def test_every_megabasin_is_found():
     """
     from delineator.constants import MEGABASINS_DB_FILE
     failures = []
-    with sqlite3.connect(MEGABASINS_DB_FILE) as conn:
+    with closing(sqlite3.connect(MEGABASINS_DB_FILE)) as conn:
         for _, basin, geom in _megabasin_rows():
             found = _point_in_polygon_analysis(conn, geom.representative_point(), table="megabasins",
                                                geom_col="geometry", id_col="basin", search_dist_km=5)
@@ -146,7 +155,7 @@ def test_megabasins_rtree_is_found():
     happened.
     """
     from delineator.constants import MEGABASINS_DB_FILE
-    with sqlite3.connect(MEGABASINS_DB_FILE) as conn:
+    with closing(sqlite3.connect(MEGABASINS_DB_FILE)) as conn:
         assert _get_rtree_table(conn, "megabasins", "geometry") is not None
 
 
@@ -160,10 +169,10 @@ def test_get_rtree_table_ignores_the_case_of_the_name():
     and the lookup, which matched idx_megabasins_geometry exactly, missed its
     index.
     """
-    conn = sqlite3.connect(":memory:")
-    conn.execute("CREATE VIRTUAL TABLE idx_megabasins_GEOMETRY USING rtree(pkid, xmin, xmax, ymin, ymax)")
-    assert _get_rtree_table(conn, "megabasins", "geometry") == "idx_megabasins_GEOMETRY"
-    assert _get_rtree_table(conn, "megabasins", "geom") is None
+    with closing(sqlite3.connect(":memory:")) as conn:
+        conn.execute("CREATE VIRTUAL TABLE idx_megabasins_GEOMETRY USING rtree(pkid, xmin, xmax, ymin, ymax)")
+        assert _get_rtree_table(conn, "megabasins", "geometry") == "idx_megabasins_GEOMETRY"
+        assert _get_rtree_table(conn, "megabasins", "geom") is None
 
 
 def test_megabasin_outlines_have_no_holes():
@@ -198,7 +207,106 @@ def test_point_in_the_old_enclave_is_in_megabasin_14():
     from delineator.constants import MEGABASINS_DB_FILE
     point = Point(-8.2143, 16.4807)  # shapely points are (lng, lat)
     assert [basin for _, basin, geom in _megabasin_rows() if geom.contains(point)] == [14]
-    with sqlite3.connect(MEGABASINS_DB_FILE) as conn:
+    with closing(sqlite3.connect(MEGABASINS_DB_FILE)) as conn:
         found = _point_in_polygon_analysis(conn, point, table="megabasins", geom_col="geometry",
                                            id_col="basin", search_dist_km=5)
     assert found == 14
+
+
+# ── defensive paths, on a small GeoPackage ───────
+# The bundled databases all have an R*Tree index and integer IDs, so these
+# paths are tested on three 1-degree squares in a GeoPackage with text IDs.
+# A GeoPackage is SQLite, and GDAL reads it as it reads the SpatiaLite files.
+
+SQUARE_NAMES = ["A", "O'Brien", "C"]
+
+
+def _write_squares(path: Path, with_rtree: bool) -> Path:
+    """
+    Write three squares side by side, named A, O'Brien and C, to a GeoPackage.
+
+    With with_rtree, add an R*Tree index under SpatiaLite's name for it,
+    idx_squares_geom, which the lookup uses. GDAL's own GeoPackage index
+    (rtree_squares_geom) is left out, as the lookup doesn't look for it.
+    """
+    squares = [box(i, 0, i + 1, 1) for i in range(len(SQUARE_NAMES))]
+    gdf = gpd.GeoDataFrame({"name": SQUARE_NAMES}, geometry=squares, crs="EPSG:4326")
+    gdf.to_file(path, layer="squares", driver="GPKG", SPATIAL_INDEX="NO")
+    if with_rtree:
+        with closing(sqlite3.connect(path)) as conn:
+            conn.execute("CREATE VIRTUAL TABLE idx_squares_geom USING rtree(pkid, xmin, xmax, ymin, ymax)")
+            # The R*Tree refers to rows by rowid, the GeoPackage's fid
+            fids = dict(conn.execute("SELECT name, fid FROM squares"))
+            conn.executemany(
+                "INSERT INTO idx_squares_geom VALUES (?, ?, ?, ?, ?)",
+                [(fids[name], g.bounds[0], g.bounds[2], g.bounds[1], g.bounds[3])
+                 for name, g in zip(SQUARE_NAMES, squares, strict=True)],
+            )
+            conn.commit()
+    return path
+
+
+def test_sql_in_list_quotes_text_and_leaves_integers_bare():
+    """
+    Integers, numpy's among them, are written bare, and text is quoted, with its quotes doubled.
+
+    pyogrio's where filter is plain SQL with no parameters, so an ID such as
+    O'Brien would otherwise end the string early and break the query.
+    """
+    assert _sql_in_list([1, np.int64(2), "A", "O'Brien"]) == "1,2,'A','O''Brien'"
+
+
+@pytest.mark.parametrize(("point", "search_dist_km"), [
+    (Point(1.5, 0.5), None),  # inside O'Brien's square
+    (Point(1.5, 1.01), 5),  # 1.1 km north of it, found by the nearest-feature search
+])
+def test_lookup_with_the_rtree_returns_a_text_id_with_a_quote(tmp_path, point, search_dist_km):
+    """
+    Through the R*Tree, the lookup finds a feature whose ID has a single quote in it.
+
+    The candidates' IDs go into the SQL that reads their geometries, in both
+    the containment and the nearest-feature searches.
+    """
+    db = _write_squares(tmp_path / "squares.gpkg", with_rtree=True)
+
+    with closing(sqlite3.connect(db)) as conn:
+        assert _get_rtree_table(conn, "squares", "geom") == "idx_squares_geom"
+        found = _point_in_polygon_analysis(conn, point, table="squares", geom_col="geom", id_col="name",
+                                           search_dist_km=search_dist_km)
+
+    assert found == "O'Brien"
+
+
+def test_lookup_without_an_index_reads_the_table_and_warns_past_the_threshold(tmp_path):
+    """
+    Without an R*Tree, the lookup reads the whole table, and warns when it has more rows than scan_threshold.
+
+    The answers are the same as with the index, for containment and for the
+    nearest-feature search, only slower on a big table.
+    """
+    db = _write_squares(tmp_path / "squares.gpkg", with_rtree=False)
+
+    with closing(sqlite3.connect(db)) as conn:
+        assert _get_rtree_table(conn, "squares", "geom") is None
+        with pytest.warns(UserWarning, match=r"No spatial index found on 'squares' \(3 rows\)"):
+            found = _point_in_polygon_analysis(conn, Point(2.5, 0.5), table="squares", geom_col="geom",
+                                               id_col="name", scan_threshold=2)
+        assert found == "C"
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            nearest = _point_in_polygon_analysis(conn, Point(0.5, -0.01), table="squares", geom_col="geom",
+                                                 id_col="name", scan_threshold=3, search_dist_km=5)
+        assert nearest == "A"
+
+
+def test_lookup_rejects_an_in_memory_database():
+    """
+    An in-memory database is a RuntimeError, not a wrong answer.
+
+    GDAL reads the features from the database file, and an in-memory
+    database has none.
+    """
+    with closing(sqlite3.connect(":memory:")) as conn:
+        with pytest.raises(RuntimeError, match="requires a file-backed database"):
+            _find_with_geopandas(conn, Point(0.5, 0.5), "squares", "geom", "name", scan_threshold=10)

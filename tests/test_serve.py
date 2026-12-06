@@ -30,6 +30,16 @@ def client():
     return app.test_client()
 
 
+def test_root_serves_the_map_page(client):
+    """GET / serves the single-page map app, static/index.html."""
+    resp = client.get("/")
+
+    assert resp.status_code == 200
+    assert resp.mimetype == "text/html"
+    assert resp.get_data(as_text=True) == serve_module.HTML
+    assert "<html" in serve_module.HTML.lower()
+
+
 def test_delineate_endpoint_returns_only_the_watershed_layers(client, monkeypatch):
     """/delineate returns the watershed, rivers and outlets, and never traces a flow path."""
     # Record calls rather than raise, in case the endpoint catches the error

@@ -6,6 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# The jobs only read the repository
+permissions:
+  contents: read
+
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -17,6 +21,20 @@ jobs:
       # Pinned, so that a new ruff release can't fail the build with new checks
       - run: python -m pip install "ruff==0.17.6"
       - run: ruff check src/ tests/
+
+  deptry:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      # deptry maps imports to the installed distributions, so the package's
+      # dependencies must be installed. Pinned, like ruff.
+      - run: python -m pip install ".[parquet]" "deptry==0.25.1"
+      - run: python -m deptry .
 
   test:
     name: test (${{ matrix.os }}, Python ${{ matrix.python-version }})
@@ -36,6 +54,10 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
           cache-dependency-path: pyproject.toml
-      - run: python -m pip install -e ".[parquet]" "pytest>=9"
+      # Not an editable install: pip builds the wheel and installs it, so the
+      # tests run against what users get from PyPI. An editable install reads
+      # the data files and static/index.html from the checkout, and would
+      # pass even if the wheel left them out.
+      - run: python -m pip install ".[parquet]" "pytest>=9"
       # Tests marked network, which download data, are skipped by default
       - run: python -m pytest

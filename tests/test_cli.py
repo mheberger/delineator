@@ -304,6 +304,25 @@ def test_main_rejects_csv_without_required_columns(tmp_path):
     assert "Invalid input" in result.output
 
 
+def test_main_rejects_a_csv_with_only_a_header_before_creating_the_output_dir(fake_delineation, tmp_path):
+    """
+    delineate --csv with a header and no outlet points exits with status 1 and creates no output directory.
+
+    It used to create the output directory, delineate nothing, and only then
+    fail with "No outputs written."
+    """
+    csv_path = tmp_path / "outlets.csv"
+    csv_path.write_text("id,lat,lon\n")
+    output_dir = tmp_path / "output"
+
+    result = CliRunner().invoke(main, ["--csv", str(csv_path), "--output-dir", str(output_dir)])
+
+    assert result.exit_code == 1
+    assert "CSV has no outlet points" in result.output
+    assert not output_dir.exists()
+    assert fake_delineation == []
+
+
 @pytest.mark.parametrize("csv_text", [
     "id,lat,lon\n,64.71072,-21.60337\n,64.69229,-21.41046\n",
     "id,lat,lon\nRiver A/B,64.71072,-21.60337\n",

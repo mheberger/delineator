@@ -114,6 +114,18 @@ def test_empty_rows_are_dropped():
     assert df["id"].tolist() == ["A"]
 
 
+@pytest.mark.parametrize("csv_text", ["id,lat,lon\n", "id,lat,lon\n,,\n,,\n"])
+def test_csv_with_no_outlet_points_is_rejected(capsys, csv_text):
+    """
+    A CSV with only a header, or only empty rows after it, is rejected.
+
+    It used to pass as a table with no rows, so the CLI created the output
+    directory and only then failed with "No outputs written."
+    """
+    assert _validate(csv_text) is None
+    assert "CSV has no outlet points" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("bad_id", ["River A/B", "River A\\B", "USGS:123", 'a"b', "a*b", "a?b", "a|b", "a<b>"])
 def test_ids_that_cant_be_in_a_file_name_are_rejected(capsys, bad_id):
     """

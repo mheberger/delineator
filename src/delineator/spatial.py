@@ -301,8 +301,8 @@ def _find_with_geopandas(
     count = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
     if count > scan_threshold:
         warnings.warn(
-            f"find_home_catchment: no spatial index found on {table!r} "
-            f"({count:,} rows). GDAL will scan the entire table. "
+            f"No spatial index found on {table!r} "
+            f"({count:,} rows), so the whole table is read for each lookup. "
             f"Add a SpatiaLite spatial index for faster lookups: "
             f"SELECT CreateSpatialIndex('{table}', '{geom_col}');",
             stacklevel=3,

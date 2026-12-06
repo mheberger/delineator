@@ -16,6 +16,8 @@ from delineator.util import (
     _close_holes,
     _ring_area_km2,
     _validate_outlet_coordinates,
+    earth_radius,
+    pixel_area,
     write_outputs,
 )
 
@@ -76,28 +78,25 @@ def test_delineator_config_coerces_string_paths_and_normalizes_output_format(tmp
     assert config.stream_threshold_km2 == 30.0
 
 
-@pytest.mark.parametrize(
-    "field_name",
-    [
-        "auto_download",
-        "clean",
-        "fill",
-        "high_res",
-        "outlets",
-        "rivers",
-        "round_coordinates",
-        "simplify",
-        "smooth",
-        "snapping",
-        "verbose",
-    ],
-)
+# Every option annotated bool. custom_data_dir is too, but it isn't an
+# option: it follows from data_dir.
+_BOOL_FIELDS = sorted(f.name for f in dataclasses.fields(DelineatorConfig) if f.type is bool and f.init)
+
+
+def test_bool_fields_are_all_the_boolean_options():
+    """The list the test below runs over has every boolean option, so a new one can't go untested."""
+    assert _BOOL_FIELDS == ["auto_download", "cache", "calc_area", "clean", "fill", "high_res", "outlets",
+                            "rivers", "round_coordinates", "simplify", "smooth", "snapping", "verbose"]
+
+
+@pytest.mark.parametrize("field_name", _BOOL_FIELDS)
 def test_delineator_config_rejects_non_bool_boolean_fields(field_name):
     """
     Boolean options reject non-bool values such as "yes" with a TypeError.
 
     A truthy string would otherwise quietly switch an option on. Runs once for
-    each boolean option listed.
+    each option annotated bool, so an option added later without the check
+    fails here.
     """
     kwargs = {field_name: "yes"}
 
@@ -601,3 +600,58 @@ def test_write_outputs_with_all_layers_none_writes_nothing(tmp_path, caplog):
 
     assert list(tmp_path.iterdir()) == []
     assert "Nothing to write" in caplog.text
+
+
+def test_write_outputs_kml_writes_one_file_per_layer(tmp_path):
+    """
+    For KML output, write_outputs writes each layer to <layer>_<id>.kml, and the files read back.
+
+    KML is a supported output format that no other test writes.
+    """
+    square = Polygon([(0, 0), (1, 0), (1, 1), (0, 1)])
+    watershed_gdf = gpd.GeoDataFrame(geometry=[square], crs="EPSG:4326")
+    outlets_gdf = gpd.GeoDataFrame(geometry=[Point(0.5, 0)], crs="EPSG:4326")
+    config = DelineatorConfig(output_dir=tmp_path, output_format="kml")
+
+    write_outputs(watershed_gdf, None, outlets_gdf, config, id="x")
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["outlets_x.kml", "watershed_x.kml"]
+    written = gpd.read_file(tmp_path / "watershed_x.kml")
+    assert len(written) == 1
+    assert written.geometry.iloc[0].normalize().equals_exact(square.normalize(), tolerance=1e-9)
+    assert gpd.read_file(tmp_path / "outlets_x.kml").geometry.iloc[0].equals(Point(0.5, 0))
+
+
+def test_earth_radius():
+    """
+    earth_radius gives the nominal radius with no latitude, and the WGS84 radius at a latitude, in m or km.
+
+    The WGS84 radius is the equatorial radius at the equator and the polar
+    radius at the poles.
+    """
+    assert earth_radius() == 6371000
+    assert earth_radius(unit="km") == 6371
+    assert earth_radius(0) == pytest.approx(6378137)
+    assert earth_radius(90) == pytest.approx(6356752)
+    assert earth_radius(-90, unit="km") == pytest.approx(6356.752)
+    radii = earth_radius([0, 45, 90])
+    assert radii.shape == (3,)
+    assert radii[0] > radii[1] > radii[2]
+
+
+def test_pixel_area():
+    """
+    pixel_area gives a pixel's area in km², and shrinks with cos(latitude).
+
+    With no longitude resolution, the pixel is square. At the equator, a
+    3-arcsecond MERIT pixel is about 92.8 m on a side.
+    """
+    res = 1 / 1200  # MERIT Hydro's 3 arcseconds
+    side_km = res * math.pi / 180 * 6378.137
+
+    assert pixel_area(0, res, None) == pytest.approx(side_km ** 2)
+    assert pixel_area(0, res, None) == pixel_area(0, res, res)
+    assert pixel_area(0, res, 2 * res) == pytest.approx(2 * pixel_area(0, res, None))
+    # The radius at 60° is a little shorter than at the equator
+    assert pixel_area(60, res, None) == pytest.approx(0.5 * pixel_area(0, res, None), rel=0.01)
+    assert pixel_area(-60, res, None) == pytest.approx(pixel_area(60, res, None))

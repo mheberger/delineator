@@ -39,10 +39,13 @@ Those download several GB into the default data directory; run them with
 (`BLE`) is left out on purpose: `delineate()` and the web app catch `Exception` to log
 a warning and return `None`.
 
-CI (`.github/workflows/tests.yml`) runs ruff (pinned to the local version, 0.17.6) and
-the default test suite on Ubuntu and Windows with Python 3.10 and 3.14. It needs no
-downloads, since the bundled Iceland data is in the repository. Keep tests portable:
-build paths from `Path` parts, never with backslashes.
+CI (`.github/workflows/tests.yml`) runs ruff and deptry (each pinned to the local
+version, 0.17.6 and 0.25.1) and the default test suite on Ubuntu and Windows with
+Python 3.10 and 3.14. The tests run against a regular (non-editable) install, so they
+use the built wheel, as PyPI users do. They need no downloads, since the bundled Iceland
+data is in the repository. Keep tests portable: build paths from `Path` parts, never
+with backslashes. Close SQLite connections with `contextlib.closing`: `with conn:` only
+ends a transaction.
 
 ### CLI entry points (defined in `pyproject.toml` [project.scripts], all map to `cli.py`)
 

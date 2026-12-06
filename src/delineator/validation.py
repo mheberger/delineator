@@ -102,6 +102,7 @@ def _validate_and_normalize_df(df: pd.DataFrame, allow_blank_id: bool = False) -
     Logs an error and returns None if:
 
     - a required field is missing, or more than one column maps to it
+    - there are no rows, once the empty ones are dropped
     - an id is blank, unless ``allow_blank_id``
     - an id has a character that can't be in a file name
     - the ids aren't unique, ignoring case (on Windows and macOS, the outputs
@@ -161,6 +162,12 @@ def _validate_and_normalize_df(df: pd.DataFrame, allow_blank_id: bool = False) -
         return None
 
     df = df.dropna(how="all")
+
+    # A header and nothing else, or only empty rows. Rejected here, before the
+    # CLI creates the output directory and then has nothing to write to it.
+    if df.empty:
+        _reject("CSV has no outlet points: it has a header row, but no rows with values.")
+        return None
 
     # _read_outlets_csv reads every value as text. Make lat and lon numbers,
     # as pandas would have: if a value isn't a number, the column stays text,
