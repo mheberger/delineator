@@ -5,5 +5,5 @@ authors:
     given-names: Matthew
     orcid: https://orcid.org/0000-0001-9122-0030
 title: "delineator: a Python package for global watershed delineation"
-version: 2.0
-date-released: 2021-11-11
+version: 3.0.0
+date-released: 2026-12-07

@@ -5,7 +5,7 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 
-## [Unreleased]
+## [3.0.0] - 2026-12-07
 
 ### Added
 
@@ -75,6 +75,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   also have no more holes, so a point in a lagoon or an inlet is found in its
   megabasin too, and neighbouring outlines barely overlap (about 2 km² in
   all).
+- Data version v4 adds 4,898 sink unit catchments, in 42 megabasins, to fill
+  the gaps MERIT-Basins leaves at inland sinks. Where two or more rivers end
+  in the same sink, such as a dry lake in the Great Basin, MERIT-Basins has
+  no unit catchment for the sink itself and the slopes that drain straight
+  into it, and 16 small closed basins with no river at all are missing too.
+  Their COMIDs have an 8 as the third digit. The unit catchments of the
+  rivers that end in the sink now drain into it, so an outlet in it snaps to
+  the sink and its watershed includes every river that ends there; its
+  upstream area is the sum of theirs, and a flow path ends there. Before, a
+  point in one of these gaps was in no unit catchment, so `delineate()` used
+  the nearest river catchment within `search_dist`, or failed. The bundled
+  Iceland data has none.
 - Data version v4: the flow direction and accumulation rasters are blank
   outside their megabasin and its unit catchments, and are stored as
   256 × 256 tiles (flow direction ZSTD, accumulation lossless LERC_ZSTD). They
@@ -469,7 +481,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   holes" in the watershed that were filled in. 
 - A variety of minor code optimizations and cleanups. 
 
-## Added
+### Added
 
 - Added documentation for how to output to parquet and flatgeobuf formats.
 - The watershed geodata now contains the two fields: 
@@ -764,7 +776,14 @@ Initial release.
 - Sample data for Iceland bundled in the repository.
 - Configuration via `config.py`.
 
-[2.0.0]: https://github.com/mheberger/delineator/compare/v1.3...HEAD
+[3.0.0]: https://github.com/mheberger/delineator/compare/v2.2.6...v3.0.0
+[2.2.6]: https://github.com/mheberger/delineator/compare/v2.2.5...v2.2.6
+[2.2.5]: https://github.com/mheberger/delineator/compare/v2.2.4...v2.2.5
+[2.2.4]: https://github.com/mheberger/delineator/compare/v2.2.3...v2.2.4
+[2.2.3]: https://github.com/mheberger/delineator/compare/v2.2.0c...v2.2.3
+[2.2.0]: https://github.com/mheberger/delineator/compare/v2.1.1...v2.2.0
+[2.1.1]: https://github.com/mheberger/delineator/compare/v2.0.4...v2.1.1
+[2.0.4]: https://github.com/mheberger/delineator/compare/v1.3...v2.0.4
 [1.3]: https://github.com/mheberger/delineator/compare/v1.2...v1.3
 [1.2]: https://github.com/mheberger/delineator/compare/v1.1...v1.2
 [1.1]: https://github.com/mheberger/delineator/compare/v1.0...v1.1

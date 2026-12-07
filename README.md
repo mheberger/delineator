@@ -214,10 +214,11 @@ parallel-computing, or internet-server requirements.
   each (median 0.8 s; see the `benchmarking` folder in this repository).
   Delineating the largest watersheds on Earth, such as the Amazon at its 
   mouth, takes under 20 seconds.
-- **Disk space:** The installed package includes about 135 MB of bundled
-  data for Iceland. Additional regions download on demand,
-  ranging from about 26 MB to 3.5 GB per megabasin. The complete
-  global dataset is about 80 GB, but you only need the megabasins that
+- **Disk space:** The installed package includes about 147 MB of bundled
+  data: the files for Iceland and the outlines of all the megabasins.
+  Additional regions download on demand,
+  ranging from about 18 MB to 3 GB per megabasin. The complete
+  global dataset is about 58 GB, but you only need the megabasins that
   contain your outlet points.
 - **Network:** An internet connection is needed only to install the package
   and to download data files on first use of each region. After that,
