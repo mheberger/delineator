@@ -2,7 +2,7 @@ import geopandas as gpd
 import pytest
 from click.testing import CliRunner
 from pathlib import Path
-from shapely.geometry import Point, Polygon
+from shapely.geometry import LineString, Point, Polygon
 
 import delineator.cli
 from delineator.cli import delineator_download, main, delineator_dir, serve_cli
@@ -33,7 +33,7 @@ def fake_delineation(monkeypatch):
         return square, None, None
 
     monkeypatch.setattr(delineator.cli, "delineate", stub_delineate)
-    monkeypatch.setattr(delineator.cli, "write_outputs", lambda *args, **kwargs: None)
+    monkeypatch.setattr(delineator.cli, "write_outputs", lambda *args, **kwargs: [])
     return configs
 
 
@@ -350,7 +350,7 @@ def test_main_csv_ids_name_outputs_exactly_as_written(fake_delineation, monkeypa
     csv_path = tmp_path / "outlets.csv"
     csv_path.write_text("id,lat,lon\n6401070,64.71072,-21.60337\n01646500,64.69229,-21.41046\n")
     ids = []
-    monkeypatch.setattr(delineator.cli, "write_outputs", lambda *args, **kwargs: ids.append(kwargs["id"]))
+    monkeypatch.setattr(delineator.cli, "write_outputs", lambda *args, **kwargs: ids.append(kwargs["id"]) or [])
 
     result = CliRunner().invoke(main, ["--csv", str(csv_path), "--output-dir", str(tmp_path / "output")])
 
@@ -375,7 +375,7 @@ def test_main_point_id_is_stripped_and_blank_is_none(fake_delineation, monkeypat
     Before, --id "" wrote watershed_.gpkg.
     """
     ids = []
-    monkeypatch.setattr(delineator.cli, "write_outputs", lambda *args, **kwargs: ids.append(kwargs["id"]))
+    monkeypatch.setattr(delineator.cli, "write_outputs", lambda *args, **kwargs: ids.append(kwargs["id"]) or [])
 
     result = CliRunner().invoke(main, ["--point", *ICELAND_POINT, "--id", id_arg, "--output-dir", str(tmp_path)])
 
@@ -485,6 +485,7 @@ def test_main_csv_continues_after_locked_output_file(fake_delineation, monkeypat
         if id == "a":
             raise _locked_file_error(str(tmp_path / "watershed_a.gpkg"))
         written.append(id)
+        return []
 
     monkeypatch.setattr(delineator.cli, "write_outputs", write_unless_a)
 
@@ -598,6 +599,146 @@ def test_main_passes_data_dir_and_output_dir_to_config(fake_delineation, tmp_pat
     assert config.output_dir == output_dir
 
 
+# ── delineate: output file names ─────────────────
+
+@pytest.fixture
+def stub_delineate(monkeypatch):
+    """
+    Replace delineate() in the CLI with a stub that returns a square watershed, a river and an outlet.
+
+    Unlike fake_delineation, this keeps the real write_outputs(), so the
+    tests can check which files are written, without a real delineation.
+    """
+    watershed = gpd.GeoDataFrame(geometry=[Polygon([(0, 0), (1, 0), (1, 1), (0, 1)])], crs="EPSG:4326")
+    river = gpd.GeoDataFrame(geometry=[LineString([(0, 0), (1, 1)])], crs="EPSG:4326")
+    outlet = gpd.GeoDataFrame(geometry=[Point(0, 0)], crs="EPSG:4326")
+    monkeypatch.setattr(delineator.cli, "delineate", lambda lat, lng, config: (watershed, river, outlet))
+
+
+def test_main_point_without_a_name_never_replaces_a_file(stub_delineate, tmp_path):
+    """
+    Without -o or --id, a second run writes watershed_2.gpkg instead of replacing watershed.gpkg.
+
+    Before, every run wrote watershed.gpkg, replacing the one before, or
+    failing on Windows while it was open in QGIS. Each run lists the file it wrote.
+    """
+    for expected in ("watershed.gpkg", "watershed_2.gpkg", "watershed_3.gpkg"):
+        result = CliRunner().invoke(main, ["--point", *ICELAND_POINT, "--output-dir", str(tmp_path)])
+        assert result.exit_code == 0, result.output
+        assert f"Wrote {tmp_path / expected}\n" in result.output
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["watershed.gpkg", "watershed_2.gpkg", "watershed_3.gpkg"]
+
+
+def test_main_point_with_an_id_replaces_its_file(stub_delineate, tmp_path):
+    """With --id, the user chose the name, so a second run replaces watershed_<id>.gpkg."""
+    for _ in range(2):
+        result = CliRunner().invoke(main, ["--point", *ICELAND_POINT, "--id", "x", "--output-dir", str(tmp_path)])
+        assert result.exit_code == 0, result.output
+
+    assert [p.name for p in tmp_path.iterdir()] == ["watershed_x.gpkg"]
+
+
+@pytest.mark.parametrize(("args", "expected"), [
+    (["--output-dir", "TMP"], False),
+    (["--output-dir", "TMP", "--id", "x"], True),
+    (["--output-dir", "TMP", "--id", " "], False),
+    (["-o", "TMP/kamo.gpkg"], True),
+])
+def test_main_replaces_only_a_file_the_user_named(fake_delineation, monkeypatch, tmp_path, args, expected):
+    """write_outputs may replace a file only when -o or --id names it; a blank --id names nothing."""
+    calls = []
+    monkeypatch.setattr(delineator.cli, "write_outputs", lambda *a, **kwargs: calls.append(kwargs) or [])
+    args = [arg.replace("TMP", str(tmp_path)) for arg in args]
+
+    result = CliRunner().invoke(main, ["--point", *ICELAND_POINT, *args])
+
+    assert result.exit_code == 0, result.output
+    assert calls[0]["overwrite"] is expected
+
+
+def test_main_output_file_names_the_files_in_its_folder(stub_delineate, tmp_path):
+    """
+    -o sets the folder, name and format, and a second run replaces the files.
+
+    With GeoJSON, the watershed takes the name, and the rivers and outlets go
+    beside it. The folder doesn't exist beforehand, so the CLI creates it.
+    """
+    output_file = tmp_path / "sub" / "kamo.geojson"
+    expected = ["kamo.geojson", "kamo_outlets.geojson", "kamo_rivers.geojson"]
+
+    for _ in range(2):
+        result = CliRunner().invoke(main, ["--point", *ICELAND_POINT, "-o", str(output_file)])
+        assert result.exit_code == 0, result.output
+        for name in expected:
+            assert f"Wrote {tmp_path / 'sub' / name}\n" in result.output
+
+    assert sorted(p.name for p in (tmp_path / "sub").iterdir()) == expected
+    assert gpd.read_file(output_file).geom_type.tolist() == ["Polygon"]
+
+
+@pytest.mark.parametrize(("args", "expected"), [
+    (["-o", "kamo"], "kamo.gpkg"),
+    (["--output", "kamo.GeoJSON"], "kamo.geojson"),
+    (["-o", "kamo", "--output-format", "kml"], "kamo.kml"),
+    (["-o", "site_64.71", "--output-format", "geojson"], "site_64.71.geojson"),
+    (["-o", "kamo.json", "--output-format", "geojson"], "kamo.json"),
+    (["-o", "kamo.gpkg", "--output-format", "GPKG"], "kamo.gpkg"),
+])
+def test_main_output_file_format_comes_from_its_extension(stub_delineate, monkeypatch, tmp_path, args, expected):
+    """
+    -o's extension sets the format; a name with no extension takes --output-format's, or .gpkg.
+
+    A name with some other extension, as in site_64.71, keeps it, with
+    --output-format's after it. A relative -o is in the working directory.
+    """
+    monkeypatch.chdir(tmp_path)
+
+    result = CliRunner().invoke(main, ["--point", *ICELAND_POINT, *args])
+
+    assert result.exit_code == 0, result.output
+    assert f"Wrote {expected}\n" in result.output
+    assert expected in [p.name for p in tmp_path.iterdir()]
+
+
+def test_main_output_file_names_the_flow_path(monkeypatch, tmp_path):
+    """With --flowpath, -o names the flow path's file."""
+    path = gpd.GeoDataFrame(geometry=[LineString([(0, 0), (1, 1)])], crs="EPSG:4326")
+    monkeypatch.setattr(delineator.cli, "trace_downstream", lambda *args: path)
+
+    result = CliRunner().invoke(main, ["--point", *ICELAND_POINT, "--flowpath", "-o", str(tmp_path / "route.gpkg")])
+
+    assert result.exit_code == 0, result.output
+    assert [p.name for p in tmp_path.iterdir()] == ["route.gpkg"]
+    assert gpd.list_layers(tmp_path / "route.gpkg")["name"].tolist() == ["flowpath"]
+
+
+@pytest.mark.parametrize(("args", "message"), [
+    (["--csv", "CSV", "-o", "kamo.gpkg"], "--output is for a single --point"),
+    (["--point", *ICELAND_POINT, "--id", "x", "-o", "kamo.gpkg"], "with --output or --id, not both"),
+    (["--point", *ICELAND_POINT, "--output-dir", "out", "-o", "kamo.gpkg"], "Give the folder in --output"),
+    (["--point", *ICELAND_POINT, "-o", "site_64.71"], "Can't tell the output format from the .71"),
+    (["--point", *ICELAND_POINT, "-o", "kamo.gpkg", "--output-format", "shp"],
+     "is a .gpkg file, but --output-format is shp"),
+    (["--point", *ICELAND_POINT, "-o", "sub/"], "sub/ is a folder"),
+    (["--point", *ICELAND_POINT, "-o", "."], ". is a folder"),
+    (["--point", *ICELAND_POINT, "-o", " "], "is blank"),
+])
+def test_main_rejects_output_file_misuse_before_delineating(fake_delineation, monkeypatch, tmp_path, args, message):
+    """Each of these uses of -o is a usage error before any delineation, and nothing is written."""
+    monkeypatch.chdir(tmp_path)
+    csv_path = tmp_path / "outlets.csv"
+    csv_path.write_text("id,lat,lon\na,64.7,-21.6\n")
+    args = [str(csv_path) if arg == "CSV" else arg for arg in args]
+
+    result = CliRunner().invoke(main, args)
+
+    assert result.exit_code == 2
+    assert message in result.output
+    assert fake_delineation == []
+    assert [p.name for p in tmp_path.iterdir()] == ["outlets.csv"]
+
+
 # ── delineate: real runs on the bundled Iceland data ──
 
 def test_main_delineates_iceland_csv_to_output_directory(tmp_path):
@@ -620,7 +761,7 @@ def test_main_delineates_iceland_csv_to_output_directory(tmp_path):
     ])
 
     assert result.exit_code == 0
-    assert "Done. Output written to" in result.output
+    assert f"Done. Wrote the outputs for {len(ids)} of {len(ids)} outlets to {output_dir}" in result.output
     assert sorted(p.name for p in output_dir.iterdir()) == sorted(f"watershed_{i}.geojson" for i in ids)
 
 
@@ -640,7 +781,7 @@ def test_main_delineates_single_iceland_point_to_output_directory(tmp_path):
     ])
 
     assert result.exit_code == 0
-    assert "Done. Output written to" in result.output
+    assert result.output.endswith(f"Wrote {output_dir / 'watershed_iceland-point.geojson'}\n")
     assert [p.name for p in output_dir.iterdir()] == ["watershed_iceland-point.geojson"]
 
 
@@ -707,7 +848,7 @@ def test_main_flowpath_never_delineates_a_watershed(fake_delineation, monkeypatc
     path = gpd.GeoDataFrame(geometry=[Point(0, 0).buffer(1).exterior], crs="EPSG:4326")
     written = {}
     monkeypatch.setattr(delineator.cli, "trace_downstream", lambda *args: path)
-    monkeypatch.setattr(delineator.cli, "write_outputs", lambda *args, **kwargs: written.update(kwargs))
+    monkeypatch.setattr(delineator.cli, "write_outputs", lambda *args, **kwargs: written.update(kwargs) or [])
 
     result = CliRunner().invoke(main, ["--point", *ICELAND_POINT, "--output-dir", str(tmp_path), "--flowpath"])
 

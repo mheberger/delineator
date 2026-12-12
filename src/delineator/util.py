@@ -1,5 +1,6 @@
 import math
 import logging
+from pathlib import Path
 
 import numpy as np
 from pyproj import Transformer, CRS
@@ -187,16 +188,20 @@ def write_outputs(watershed_gdf: gpd.GeoDataFrame | None = None,
                   outlets_gdf: gpd.GeoDataFrame | None = None,
                   config: DelineatorConfig | None = None,
                   id: str | int | None = None,
-                  flowpath_gdf: gpd.GeoDataFrame | None = None) -> None:
+                  flowpath_gdf: gpd.GeoDataFrame | None = None,
+                  name: str | None = None,
+                  overwrite: bool = True) -> list[Path]:
     """
     Write the watershed, rivers and outlets, or a flow path, to disk.
 
     Files go in ``config.output_dir`` in the format ``config.output_format``.
     GeoPackage (``gpkg``) writes a single file with one layer for each input:
     ``watershed.gpkg``, or ``flowpath.gpkg`` when there is a flow path and no
-    watershed. An existing GeoPackage of that name is replaced, not added
-    to. Other formats write one file per layer: ``watershed``,
-    ``rivers``, ``outlets`` and ``flowpath``. Supported formats include:
+    watershed. Other formats write one file per layer: ``watershed``,
+    ``rivers``, ``outlets`` and ``flowpath``. ``id`` and ``name`` change these
+    names. An existing file of the same name is replaced, unless ``overwrite``
+    is False; a GeoPackage is replaced as a whole, not added to. Supported
+    formats include:
 
     - shapefile: ``shp``
     - GeoPackage: ``gpkg``
@@ -222,6 +227,31 @@ def write_outputs(watershed_gdf: gpd.GeoDataFrame | None = None,
     flowpath_gdf : GeoDataFrame, optional
         The downstream flow path, as returned by ``trace_downstream``.
         Skipped if None.
+    name : str, optional
+        The file name to write, without its extension or folder, in place of
+        the names above. ``name="kamo"`` writes ``kamo.gpkg``, with all the
+        layers. Formats with one file per layer write the watershed (or the
+        flow path, when there is no watershed) to ``kamo.geojson`` and each
+        other layer beside it, as in ``kamo_rivers.geojson``. Can't be used
+        with ``id``.
+    overwrite : bool, optional
+        If True (the default), files of the same name are replaced. If
+        False, they are left as they are, and the outputs get the lowest
+        free number instead: ``watershed_2.gpkg``, ``watershed_3.gpkg`` and
+        so on. With one file per layer, all of a call's files get the same
+        number.
+
+    Returns
+    -------
+    list of Path
+        The files written, in the order they were written. Empty if all the
+        inputs are None.
+
+    Raises
+    ------
+    ValueError
+        If both ``name`` and ``id`` are given, or ``name`` is blank or has a
+        folder in it.
 
     Notes
     -----
@@ -230,13 +260,19 @@ def write_outputs(watershed_gdf: gpd.GeoDataFrame | None = None,
     in are not modified. If all the inputs are None, nothing is written and a
     warning is logged.
     """
+    if name is not None:
+        if id is not None:
+            raise ValueError("Give write_outputs a name or an id, not both: each names the output files.")
+        if not name.strip() or Path(name).name != name:
+            raise ValueError(f"name must be a file name with no folder, such as \"kamo\", not {name!r}. "
+                             "Set config.output_dir for the folder.")
+
     if config is None:
         config = DelineatorConfig()
 
     output_dir = config.output_dir
-    output_dir.mkdir(parents=True, exist_ok=True)
-
     output_format = config.output_format.lower().lstrip(".")
+    extension = "parquet" if output_format in PARQUET_OUTPUT_FORMATS else output_format
 
     drivers = {
         "shp": "ESRI Shapefile",
@@ -246,24 +282,51 @@ def write_outputs(watershed_gdf: gpd.GeoDataFrame | None = None,
         "kml": "KML",
     }
 
-    suffix = "" if id is None else f"_{id}"
-
     layers = {
         "outlets": outlets_gdf,
         "watershed": watershed_gdf,
         "rivers": rivers_gdf,
         "flowpath": flowpath_gdf,
     }
+    layers = {layer_name: gdf for layer_name, gdf in layers.items() if gdf is not None}
 
-    if all(gdf is None for gdf in layers.values()):
+    if not layers:
         logger.warning("Nothing to write: the watershed, rivers, outlets and flow path are all None.")
-        return
+        return []
+
+    # Name the files after what they hold: a flow path on its own, or a watershed.
+    # With name= and one file per layer, this layer's file is the one with no suffix.
+    main_layer = "flowpath" if watershed_gdf is None and flowpath_gdf is not None else "watershed"
+    suffix = "" if id is None else f"_{id}"
+
+    def paths_numbered(number: int | None) -> dict[str, Path]:
+        """Each layer's output file, with the number (if any) that keeps it from replacing another."""
+        tag = "" if number is None else f"_{number}"
+        if output_format == "gpkg":
+            stem = f"{name}{tag}" if name is not None else f"{main_layer}{suffix}{tag}"
+            return {layer_name: output_dir / f"{stem}.gpkg" for layer_name in layers}
+        # One file per layer, the main one first
+        layer_names = sorted(layers, key=lambda layer_name: layer_name != main_layer)
+        if name is not None:
+            return {layer_name: output_dir / (f"{name}{tag}.{extension}" if layer_name == main_layer
+                                              else f"{name}{tag}_{layer_name}.{extension}")
+                    for layer_name in layer_names}
+        return {layer_name: output_dir / f"{layer_name}{suffix}{tag}.{extension}" for layer_name in layer_names}
+
+    number = None
+    paths = paths_numbered(number)
+    if not overwrite:
+        while any(path.exists() for path in paths.values()):
+            number = 2 if number is None else number + 1
+            paths = paths_numbered(number)
+
+    output_dir.mkdir(parents=True, exist_ok=True)
 
     # Round coordinates, if requested, on copies so the caller's data is untouched
     if config.round_coordinates:
         grid_size = 10 ** -ROUNDING_DECIMALS
         for layer_name in ("watershed", "rivers", "flowpath"):
-            gdf = layers[layer_name]
+            gdf = layers.get(layer_name)
             if gdf is not None:
                 gdf = gdf.copy()
                 gdf["geometry"] = shapely.set_precision(gdf.geometry, grid_size=grid_size)
@@ -273,20 +336,13 @@ def write_outputs(watershed_gdf: gpd.GeoDataFrame | None = None,
         # DelineatorConfig checks this whenever output_format is set; this is a
         # cheap backstop, for a config copied or unpickled into a new environment
         _require_pyarrow()
-        for layer_name, gdf in layers.items():
-            if gdf is not None:
-                fname = output_dir / f"{layer_name}{suffix}.parquet"
-                gdf.to_parquet(
-                    fname,
-                    index=False,
-                )
-                logger.info(f"Wrote {fname}")
-        return
+        for layer_name, output_path in paths.items():
+            layers[layer_name].to_parquet(output_path, index=False)
+            logger.info(f"Wrote {output_path}")
+        return list(paths.values())
 
     if output_format == "gpkg":
-        # Name the file after what it holds: a flow path on its own, or a watershed
-        stem = "flowpath" if watershed_gdf is None and flowpath_gdf is not None else "watershed"
-        output_path = output_dir / f"{stem}{suffix}.gpkg"
+        output_path = next(iter(paths.values()))  # the same file for every layer
 
         # GDAL replaces an existing GeoPackage's layers one at a time, so any
         # layer not written here (rivers=False, or a coastal outlet with no
@@ -294,25 +350,21 @@ def write_outputs(watershed_gdf: gpd.GeoDataFrame | None = None,
         output_path.unlink(missing_ok=True)
 
         for layer_name, gdf in layers.items():
-            if gdf is not None:
-                gdf.to_file(
-                    output_path,
-                    layer=layer_name,
-                    driver="GPKG",
-                    encoding="utf-8",
-                    index=False,
-                )
+            gdf.to_file(
+                output_path,
+                layer=layer_name,
+                driver="GPKG",
+                encoding="utf-8",
+                index=False,
+            )
         logger.info(f"Wrote {output_path}")
-        return
+        return [output_path]
 
     driver = drivers.get(output_format)
 
     # All other formats (SHP, GeoJSON, KML)
-    for layer_name, gdf in layers.items():
-        if gdf is None:
-            continue
-
-        output_path = output_dir / f"{layer_name}{suffix}.{output_format}"
+    for layer_name, output_path in paths.items():
+        gdf = layers[layer_name]
 
         write_kwargs = {
             "filename": output_path,
@@ -327,8 +379,9 @@ def write_outputs(watershed_gdf: gpd.GeoDataFrame | None = None,
             write_kwargs["layer"] = layer_name
 
         gdf.to_file(**write_kwargs)
-
         logger.info(f"Wrote {output_path}")
+
+    return list(paths.values())
 
 
 def earth_radius(lat=None, unit='m'):

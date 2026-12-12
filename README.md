@@ -103,7 +103,9 @@ delineate --point 63.938 -21.004
 This creates the watershed for the Ölfusá River at Route 1 in Iceland.
 Output is written to `./output/watershed.gpkg` in your current directory, 
 with layers for the watershed boundary, river network, and outlet points
-(requested and snapped to the river centerline).
+(requested and snapped to the river centerline). Run it again and the new
+watershed goes in `watershed_2.gpkg`, and so on: earlier outputs are never
+replaced. To name the file yourself, use `-o`, as in `-o olfusa.gpkg`.
 
 Here is an example of the output displayed in QGIS:
 
@@ -126,8 +128,13 @@ from delineator import delineate, write_outputs
 watershed_gdf, rivers_gdf, outlets_gdf = delineate(63.938, -21.004)
 
 # Do whatever you wish with the resulting GeoDataFrames.
-# This utility function will write them to disk in one line. 
+# This utility function will write them to disk in one line, and returns the
+# paths of the files it wrote: here, output/watershed_olfusa.gpkg
 write_outputs(watershed_gdf, rivers_gdf, outlets_gdf, id="olfusa")
+
+# Or name the file yourself (output/olfusa.gpkg), and keep any earlier
+# file of that name by writing to olfusa_2.gpkg instead
+write_outputs(watershed_gdf, rivers_gdf, outlets_gdf, name="olfusa", overwrite=False)
 ```
 
 To follow the water the other way, from a point down to the sea, see
@@ -237,6 +244,10 @@ delineate --point 63.938 -21.004 --rivers false --outlets false
 # Trace the flow path from the point down to the sea, instead of the watershed
 delineate --point 63.938 -21.004 --flowpath
 
+# Name the output file. Its extension sets the format, and a file of that name is replaced.
+delineate --point 63.938 -21.004 -o olfusa.gpkg
+delineate --point 63.938 -21.004 -o D:/watersheds/olfusa.geojson
+
 # Output different file formats
 delineate --point 63.938 -21.004 --output-format geojson
 delineate --point 63.938 -21.004 --output-format shp
@@ -259,12 +270,13 @@ Command line options for `delineate`:
 |------------------------------------|------------------|--------------------------------------------------------------------------------------------------------------|
 | `--point LAT LON`                  |                  | Delineate the watershed for a single outlet point. Use either `--point` or `--csv`, not both.                |
 | `--id TEXT`                        |                  | ID for the watershed, appended to the output file names (used with `--point`).                               |
+| `-o, --output FILE`                |                  | Output file for a single `--point`, such as `olfusa.gpkg`. Its extension sets the format. See [Output files](#output-files). |
 | `--csv PATH`                       |                  | CSV file of outlet points for batch delineation (see format below).                                          |
 | `--data-dir PATH`                  | system default   | Directory for input data files. Run `delineator_dir` to see the default.                                     |
 | `--auto-download / --no-downloads` | auto-download    | Whether to download missing data files automatically.                                                        |
 | `--high-res / --low-res`           | `--high-res`     | High-res mode refines the boundary near the outlet with raster methods; low-res is faster but less accurate. |
 | `--output-dir PATH`                | `./output/`      | Directory for output files.                                                                                  |
-| `--output-format TEXT`             | `gpkg`           | Output format: `gpkg`, `geojson`, `shp`, `kml`, or `parquet`.                                                |
+| `--output-format TEXT`             | `gpkg`           | Output format: `gpkg`, `geojson`, `shp`, `kml`, or `parquet`. With `-o`, the default is its extension.       |
 | `--fill [true\|false]`             | `true`           | Fill interior gaps or "donut holes" in the watershed.                                                        |
 | `--rivers [true\|false]`           | `true`           | Include the upstream river network in the output.                                                            |
 | `--outlets [true\|false]`          | `true`           | Include the requested and snapped outlet points in the output.                                               |
@@ -296,6 +308,24 @@ With `--flowpath`, the file is `flowpath_<id>.gpkg`, with one layer, `flowpath`.
 
 For other formats like `shp`, each layer is written to a separate file, for example 
 `rivers.shp`, `outlets.shp`, and `watershed.shp`, or `flowpath.shp`.
+
+The command lists each file as it writes it. Whether it replaces an existing
+file depends on who chose the name:
+
+- **You chose it,** with `-o`, `--id`, or the `id` column of a CSV: a file of
+  that name is replaced. On Windows, close it in QGIS or ArcGIS first.
+- **`delineate` chose it,** for a `--point` with no `-o` or `--id`: an
+  existing file is never replaced. If `watershed.gpkg` is taken, the outputs go
+  in `watershed_2.gpkg`, then `watershed_3.gpkg`, and so on. With one file per
+  layer, all of a run's files get the same number.
+
+`-o` names the file, folder included, and its extension sets the format:
+`-o D:/watersheds/olfusa.geojson`. With one file per layer, the watershed (or
+flow path) takes the name, and the other layers go beside it, as in
+`olfusa_rivers.geojson` and `olfusa_outlets.geojson`. A name with no extension
+gets the `--output-format` one, or `.gpkg`. A name with a dot of its own, such
+as `site_63.94`, needs `--output-format`. `-o` is for a single point; with
+`--csv`, use `--output-dir`, and the ids name the files.
 
 ### Environment variables
 

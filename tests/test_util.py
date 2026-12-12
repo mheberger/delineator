@@ -622,6 +622,132 @@ def test_write_outputs_kml_writes_one_file_per_layer(tmp_path):
     assert gpd.read_file(tmp_path / "outlets_x.kml").geometry.iloc[0].equals(Point(0.5, 0))
 
 
+def _all_layers():
+    """A square watershed, a river and an outlet, as write_outputs' first three arguments."""
+    return (
+        gpd.GeoDataFrame(geometry=[Polygon([(0, 0), (1, 0), (1, 1), (0, 1)])], crs="EPSG:4326"),
+        gpd.GeoDataFrame(geometry=[LineString([(0, 0), (1, 1)])], crs="EPSG:4326"),
+        gpd.GeoDataFrame(geometry=[Point(0, 0)], crs="EPSG:4326"),
+    )
+
+
+@pytest.mark.parametrize(("output_format", "expected"), [
+    ("gpkg", ["watershed.gpkg"]),
+    ("geojson", ["watershed.geojson", "outlets.geojson", "rivers.geojson"]),
+])
+def test_write_outputs_returns_the_paths_written(tmp_path, output_format, expected):
+    """write_outputs returns each file it wrote, the watershed first, so the CLI can list them."""
+    config = DelineatorConfig(output_dir=tmp_path, output_format=output_format)
+
+    paths = write_outputs(*_all_layers(), config)
+
+    assert paths == [tmp_path / name for name in expected]
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(expected)
+
+
+@pytest.mark.parametrize(("output_format", "expected"), [
+    ("gpkg", ["kamo.gpkg"]),
+    ("geojson", ["kamo.geojson", "kamo_outlets.geojson", "kamo_rivers.geojson"]),
+    ("shp", ["kamo.shp", "kamo_outlets.shp", "kamo_rivers.shp"]),
+])
+def test_write_outputs_name_names_the_files(tmp_path, output_format, expected):
+    """
+    name= names the GeoPackage, or the watershed's file with the other layers' files beside it.
+
+    This is how `delineate -o kamo.geojson` names its files. The layers must
+    read back from the files their names say they hold.
+    """
+    config = DelineatorConfig(output_dir=tmp_path, output_format=output_format)
+
+    paths = write_outputs(*_all_layers(), config, name="kamo")
+
+    assert paths == [tmp_path / name for name in expected]
+    if output_format == "gpkg":
+        assert sorted(gpd.list_layers(paths[0])["name"]) == ["outlets", "rivers", "watershed"]
+    else:
+        geom_types = [gpd.read_file(path).geom_type.iloc[0] for path in paths]
+        assert geom_types == ["Polygon", "Point", "LineString"]
+
+
+def test_write_outputs_name_with_a_flow_path_names_its_file(tmp_path):
+    """A flow path on its own takes the name itself, as the watershed does, not kamo_flowpath."""
+    path = gpd.GeoDataFrame(geometry=[LineString([(0, 0), (1, 1)])], crs="EPSG:4326")
+    config = DelineatorConfig(output_dir=tmp_path, output_format="geojson")
+
+    assert write_outputs(flowpath_gdf=path, config=config, name="route") == [tmp_path / "route.geojson"]
+
+
+@pytest.mark.parametrize(("output_format", "first", "second", "third"), [
+    ("gpkg", ["watershed.gpkg"], ["watershed_2.gpkg"], ["watershed_3.gpkg"]),
+    ("geojson", ["watershed.geojson", "outlets.geojson", "rivers.geojson"],
+     ["watershed_2.geojson", "outlets_2.geojson", "rivers_2.geojson"],
+     ["watershed_3.geojson", "outlets_3.geojson", "rivers_3.geojson"]),
+])
+def test_write_outputs_without_overwrite_numbers_the_next_files(tmp_path, output_format, first, second, third):
+    """
+    With overwrite=False, existing files are left as they are, and the outputs get the next free number.
+
+    This is what `delineate --point` does when it chooses the name itself.
+    The first file must still hold the first watershed.
+    """
+    config = DelineatorConfig(output_dir=tmp_path, output_format=output_format)
+    watershed_gdf, rivers_gdf, outlets_gdf = _all_layers()
+    bigger = gpd.GeoDataFrame(geometry=[Polygon([(0, 0), (2, 0), (2, 2), (0, 2)])], crs="EPSG:4326")
+
+    for watershed, expected in ((watershed_gdf, first), (bigger, second), (bigger, third)):
+        paths = write_outputs(watershed, rivers_gdf, outlets_gdf, config, overwrite=False)
+        assert paths == [tmp_path / name for name in expected]
+
+    layer = {"layer": "watershed"} if output_format == "gpkg" else {}
+    written = gpd.read_file(tmp_path / first[0], **layer)
+    assert written.geometry.iloc[0].equals(watershed_gdf.geometry.iloc[0])
+
+
+def test_write_outputs_without_overwrite_numbers_all_of_a_calls_files_alike(tmp_path):
+    """
+    With one file per layer, if any of a call's files is taken, all of them get the same number.
+
+    So rivers_2.geojson always goes with watershed_2.geojson, and an earlier
+    run's rivers are never left beside this run's watershed.
+    """
+    config = DelineatorConfig(output_dir=tmp_path, output_format="geojson")
+    (tmp_path / "outlets_x.geojson").write_text("taken")
+
+    paths = write_outputs(*_all_layers(), config, id="x", overwrite=False)
+
+    assert [p.name for p in paths] == ["watershed_x_2.geojson", "outlets_x_2.geojson", "rivers_x_2.geojson"]
+    assert (tmp_path / "outlets_x.geojson").read_text() == "taken"
+
+
+def test_write_outputs_with_overwrite_replaces_the_file(tmp_path):
+    """With overwrite=True, the default, a file of the same name is replaced, not numbered."""
+    config = DelineatorConfig(output_dir=tmp_path, output_format="gpkg")
+    watershed_gdf, rivers_gdf, outlets_gdf = _all_layers()
+
+    write_outputs(watershed_gdf, rivers_gdf, outlets_gdf, config, name="kamo")
+    paths = write_outputs(watershed_gdf, None, None, config, name="kamo")
+
+    assert paths == [tmp_path / "kamo.gpkg"]
+    assert [p.name for p in tmp_path.iterdir()] == ["kamo.gpkg"]
+    assert gpd.list_layers(tmp_path / "kamo.gpkg")["name"].tolist() == ["watershed"]
+
+
+@pytest.mark.parametrize(("kwargs", "message"), [
+    ({"name": "kamo", "id": "x"}, "a name or an id, not both"),
+    ({"name": ""}, "must be a file name with no folder"),
+    ({"name": "   "}, "must be a file name with no folder"),
+    ({"name": str(Path("sub", "kamo"))}, "must be a file name with no folder"),
+])
+def test_write_outputs_rejects_a_name_with_an_id_or_a_folder(tmp_path, kwargs, message):
+    """A name with an id, a blank name, or one with a folder is a ValueError, and nothing is written."""
+    config = DelineatorConfig(output_dir=tmp_path / "out")
+
+    with pytest.raises(ValueError, match=message):
+        write_outputs(*_all_layers(), config, **kwargs)
+
+    assert not (tmp_path / "out").exists()
+
+
 def test_earth_radius():
     """
     earth_radius gives the nominal radius with no latitude, and the WGS84 radius at a latitude, in m or km.

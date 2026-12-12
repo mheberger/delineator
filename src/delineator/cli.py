@@ -4,6 +4,7 @@ Command Line Interface for delineator
 import click
 import pandas as pd
 import logging
+from pathlib import Path
 
 from delineator.core import delineate, downloader, trace_downstream
 from delineator.settings import DelineatorConfig, _resolve_default_data_dir
@@ -13,6 +14,13 @@ from delineator.validation import _read_outlets_csv, _validate_and_normalize_df
 from delineator.serve import serve
 
 logger = logging.getLogger(__name__)
+
+# The file extensions that set the format in `delineate -o FILE`: those that
+# write_outputs gives its files. Its geoparquet files end in .parquet.
+_OUTPUT_EXTENSIONS = ("gpkg", "geojson", "json", "shp", "kml", "parquet")
+
+# Output formats that are the same kind of file under another name
+_FORMAT_ALIASES = {"json": "geojson", "geoparquet": "parquet"}
 
 
 def _configure_logging() -> None:
@@ -36,6 +44,40 @@ def _check_megabasin(ctx, param, value):
     return value
 
 
+def _split_output_file(output_file: str, output_format: str | None) -> tuple[Path, str, str]:
+    """
+    Split `delineate -o FILE` into its folder, its name without the extension, and the output format.
+
+    A known extension, as in kamo.geojson, sets the format; with --output-format
+    as well, the two must agree. A name with no extension gets
+    --output-format's, or .gpkg. Any other extension, as in site_64.71, is part
+    of the name, and needs --output-format, so that a mistyped extension
+    isn't silently taken for part of the name.
+    """
+    if not output_file.strip():
+        raise click.BadParameter("is blank. Give a file name, as in -o watershed.gpkg.", param_hint="'--output'")
+    path = Path(output_file).expanduser()
+    if output_file.rstrip().endswith(("/", "\\")) or path.is_dir():
+        raise click.BadParameter(f"{output_file} is a folder. Give a file name, as in "
+                                 f"{path / 'watershed.gpkg'}, or use --output-dir.", param_hint="'--output'")
+
+    extension = path.suffix.lower().lstrip(".")
+    if extension in _OUTPUT_EXTENSIONS:
+        if output_format is not None:
+            given = output_format.lower().lstrip(".")
+            if _FORMAT_ALIASES.get(given, given) != _FORMAT_ALIASES.get(extension, extension):
+                raise click.UsageError(f"--output {output_file} is a .{extension} file, but --output-format "
+                                       f"is {output_format}. Give only one of them.")
+        return path.parent, path.stem, extension
+
+    if extension and output_format is None:
+        raise click.UsageError(
+            f"Can't tell the output format from the .{extension} in --output {output_file}. End the "
+            "name with .gpkg, .geojson, .shp, .kml or .parquet, or give --output-format."
+        )
+    return path.parent, path.name, output_format or "gpkg"
+
+
 @click.command()
 def serve_cli():
     """
@@ -47,7 +89,9 @@ def serve_cli():
 
 @click.command()
 @click.option("--point", nargs=2, type=float, metavar="LAT LON", help="Creates watershed for a single outlet point")
-@click.option("--id", default=None, help="ID for the watershed (used with --point)")
+@click.option("--id", default=None, help="ID for the watershed, added to the output file names, as in"
+                                          " watershed_ID.gpkg (used with --point). A file of that name"
+                                          " is replaced.")
 @click.option("--csv", "outlets_csv", type=click.Path(exists=True, dir_okay=False), help="CSV file of outlet points")
 @click.option("--data-dir", default=None, help="Directory for delineator's input data files. "
                                                "Run `delineator_dir` to see the default.")
@@ -57,10 +101,16 @@ def serve_cli():
                                                          " In lower-resolution mode, the script runs faster but"
                                                          " produces boundary with less accuracy near the outlet point."
                                                          " Default is True (high-res mode).")
+@click.option("-o", "--output", "output_file", default=None, metavar="FILE",
+              help="Output file for a single --point, as in -o kamo.gpkg; its extension sets the format."
+                   " A file of that name is replaced. Formats with one file per layer put the other"
+                   " layers beside it, as in kamo_rivers.geojson. Without -o, the outputs go in"
+                   " --output-dir, and never replace a file: if watershed.gpkg is there, they go in"
+                   " watershed_2.gpkg.")
 @click.option("--output-dir", default=None, help="Directory for output files. Defaults to ./output/")
-@click.option("--output-format", default="gpkg",
-              help="Output format: gpkg, geojson, shp, kml, parquet. Default is gpkg (GeoPackage)."
-                   " Parquet needs pyarrow: pip install \"delineator[parquet]\"")
+@click.option("--output-format", default=None,
+              help="Output format: gpkg, geojson, shp, kml, parquet. Default is the extension of -o,"
+                   " or gpkg (GeoPackage). Parquet needs pyarrow: pip install \"delineator[parquet]\"")
 @click.option("--fill", type=click.BOOL, default=True, is_flag=False, flag_value=True, metavar="[true|false]",
               help="Fill interior gaps or \"donut holes\" in the watershed. On by default;"
                    " use --fill false to keep them.")
@@ -73,7 +123,7 @@ def serve_cli():
                    " instead of delineating its watershed. --fill, --rivers and --outlets do not apply.")
 @click.option("--simplify", is_flag=True, help="Simplify the geometry of the watershed and rivers, or the flow path")
 @click.option("--verbose", is_flag=True, default=False, help="Show more information on the script's progress")
-def main(point, id, outlets_csv, data_dir, auto_download, high_res, output_dir,
+def main(point, id, outlets_csv, data_dir, auto_download, high_res, output_file, output_dir,
          output_format, fill, rivers, outlets, flowpath, simplify, verbose):
     """Delineate watersheds from a CSV file or a single lat/lon point,
     or trace the flow paths downstream from them.
@@ -81,7 +131,11 @@ def main(point, id, outlets_csv, data_dir, auto_download, high_res, output_dir,
     Usage:
         delineate --help  # List options
 
-        delineate --point 48.834 2.263  # Watershed, rivers and outlets for a single outlet
+        # Watershed, rivers and outlets for a single outlet, in output/watershed.gpkg
+        # (or output/watershed_2.gpkg if that file is already there, and so on)
+        delineate --point 48.834 2.263
+
+        delineate --point 48.834 2.263 -o seine.geojson  # Name the output file; its extension sets the format
 
         delineate --point 48.834 2.263 --rivers false --outlets false  # Watershed only
 
@@ -103,6 +157,19 @@ def main(point, id, outlets_csv, data_dir, auto_download, high_res, output_dir,
         raise click.UsageError("Specify either --csv or --point, not both.")
     if not outlets_csv and not point:
         raise click.UsageError("Specify either --csv or --point.")
+
+    # -o names the one file for one point, folder and format included
+    output_name = None
+    if output_file is not None:
+        if outlets_csv:
+            raise click.UsageError("--output is for a single --point. With --csv, use --output-dir: "
+                                   "the CSV's ids name the files.")
+        if id is not None and id.strip():
+            raise click.UsageError("Name the output with --output or --id, not both.")
+        if output_dir is not None:
+            raise click.UsageError("Give the folder in --output, as in -o D:/watersheds/seine.gpkg, "
+                                   "not with --output-dir.")
+        output_dir, output_name, output_format = _split_output_file(output_file, output_format)
 
     # Normalize input
     if point:
@@ -129,7 +196,7 @@ def main(point, id, outlets_csv, data_dir, auto_download, high_res, output_dir,
     # Get the options for the DelineatorConfig object
     config_kwargs = {
         "high_res": high_res,
-        "output_format": output_format,
+        "output_format": output_format or "gpkg",
         "fill": fill,
         "rivers": rivers,
         "outlets": outlets,
@@ -167,11 +234,12 @@ def main(point, id, outlets_csv, data_dir, auto_download, high_res, output_dir,
                 f"Could not find or create the directory: {output_path} ({e}). No outputs written."
             ) from e
 
-    # Run watershed delineation, or flow path tracing
-    success = _delineate_dataframe(outlets_df, config, flowpath=flowpath)
-    if not success:
+    # Run watershed delineation, or flow path tracing. Each file written is listed as it's written.
+    num_written = _delineate_dataframe(outlets_df, config, flowpath=flowpath, name=output_name)
+    if num_written == 0:
         raise click.ClickException("No outputs written.")
-    click.echo(f"Done. Output written to {output_path}/")
+    if outlets_csv:
+        click.echo(f"Done. Wrote the outputs for {num_written} of {len(outlets_df)} outlets to {output_path}")
 
 
 @click.command()
@@ -234,10 +302,13 @@ def delineator_download(basin, data_dir):
         )
 
 
-def _delineate_dataframe(outlets_df, config: DelineatorConfig, flowpath: bool = False) -> bool:
+def _delineate_dataframe(outlets_df, config: DelineatorConfig, flowpath: bool = False,
+                         name: str | None = None) -> int:
     """
     For the command line interface, delineates watersheds based on a
     dataframe of outlet points, derived from the user's CSV file or lat/lon point.
+
+    Prints the path of each file written.
 
     Parameters
     ----------
@@ -250,10 +321,14 @@ def _delineate_dataframe(outlets_df, config: DelineatorConfig, flowpath: bool = 
         Trace the flow path downstream from each point instead of
         delineating its watershed, and write only the "flowpath" layer.
 
+    name : str, optional
+        The output file name, without its folder or extension, from
+        `delineate -o`. Only for a single point: every outlet would write to it.
+
     Returns
     -------
-    boolean
-        indicating whether any outputs were written to disk.
+    int
+        The number of outlets whose outputs were written to disk.
 
     """
     num_outputs_written = 0
@@ -274,8 +349,11 @@ def _delineate_dataframe(outlets_df, config: DelineatorConfig, flowpath: bool = 
                 logger.warning(f"No watershed found for point {id} ({lat}, {lon}).")
                 continue
             layers = {"watershed_gdf": watershed_gdf, "rivers_gdf": rivers_gdf, "outlets_gdf": outlets_gdf}
+        # A name the user chose (-o, --id, or the CSV's ids) replaces a file of that
+        # name. The default name never does: the second run writes watershed_2.gpkg.
+        overwrite = name is not None or id is not None
         try:
-            write_outputs(config=config, id=id, **layers)
+            paths = write_outputs(config=config, id=id, name=name, overwrite=overwrite, **layers)
         except (OSError, RuntimeError) as e:
             # Most often an output file is open in another program (QGIS, ArcGIS),
             # which locks it on Windows. pyogrio raises PermissionError for that, and
@@ -284,9 +362,8 @@ def _delineate_dataframe(outlets_df, config: DelineatorConfig, flowpath: bool = 
             logger.warning(f"Could not write outputs for outlet {lat}, {lon}. {reason}. "
                            "If the file is open in another program, close it and try again.")
             continue
+        for path in paths:
+            click.echo(f"Wrote {path}")
         num_outputs_written += 1
 
-    if num_outputs_written > 0:
-        return True
-    else:
-        return False
+    return num_outputs_written

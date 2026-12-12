@@ -32,8 +32,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   as GeoJSON. Options that apply only to watersheds are greyed out. The new
   `/flowpath` endpoint takes the same request body as `/delineate` and
   returns `{"flowpath": ...}`.
+- `delineate -o FILE` (or `--output`) names the output file for a single
+  `--point`, folder included, and its extension sets the format:
+  `-o D:/watersheds/olfusa.geojson`. With one file per layer, the other
+  layers go beside it, as in `olfusa_rivers.geojson`. A file of that name is
+  replaced. Before, `--output-dir` set the folder and `--output-format` the
+  extension, but the name was always `watershed`, with any `--id` after it.
+- `write_outputs()` takes `name=`, the file name to write in place of
+  `watershed`, `rivers` and the rest, and `overwrite=`, which when False
+  leaves existing files alone and numbers the new ones instead. It returns
+  the paths of the files it wrote.
 
 ### Changed
+
+- `delineate --point` with no `-o` or `--id` no longer replaces an earlier
+  output. If `watershed.gpkg` is already there, it writes
+  `watershed_2.gpkg`, then `watershed_3.gpkg`, and so on. Before, every run
+  wrote `watershed.gpkg`, replacing the last one, or failing on Windows while
+  it was open in QGIS. Names you choose, with `-o`, `--id` or a CSV's ids, are
+  still replaced.
+- `delineate` now lists each file as it writes it. The closing "Done. Output
+  written to output/" line is gone for `--point`; for `--csv` it now says how
+  many of the outlets were written.
 
 - The `delineate` command now writes rivers and outlet points by default, so a
   GeoPackage holds the watershed, rivers and outlets layers. Use

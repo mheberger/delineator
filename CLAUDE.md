@@ -53,6 +53,7 @@ ends a transaction.
 delineate --point 64.71072 -21.60337                      # single point (watershed, rivers, outlets)
 delineate --point 64.71072 -21.60337 --rivers false --outlets false  # watershed only
 delineate --point 64.71072 -21.60337 --flowpath            # flow path to the sea, instead
+delineate --point 64.71072 -21.60337 -o nordura.geojson    # name the file; extension sets the format
 delineate --csv outlets.csv --output-format geojson        # batch (needs id,lat,lon cols)
 delineator_download --basin 62                             # pre-download a megabasin
 delineator_dir                                            # print the data directory
@@ -61,6 +62,11 @@ delineator_serve                                          # local Flask app at :
 
 The command names don't all match their function targets: `delineate → cli.main` and
 `delineator_serve → cli.serve_cli` (the other two match their command names).
+
+Output names follow one rule: a name the user chose (`-o`, `--id`, a CSV's ids) is
+replaced on the next run; the name `delineate` chose (`watershed.gpkg` for a bare
+`--point`) never is: `cli._delineate_dataframe` passes `overwrite=False`, and
+`write_outputs` numbers the files instead (`watershed_2.gpkg`).
 
 ## Data model — critical to understand before changing anything
 
