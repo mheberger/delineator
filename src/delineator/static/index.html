@@ -602,6 +602,37 @@ function setReady(msg) {
   mapEl.classList.remove('loading');
 }
 
+// The first click in a region downloads its data files, inside the
+// /delineate or /flowpath request, which can take minutes. While a click
+// waits, ask the server once a second what it is downloading, and show that
+// in the status bar instead of busyMsg. Returns a function that stops asking.
+function watchDownloads(seq, busyMsg) {
+  let stopped = false;
+  const timer = setInterval(async () => {
+    try {
+      const { downloads } = await (await fetch('/progress')).json();
+      if (stopped || seq !== requestSeq) return;
+      setLoading(downloads.length ? describeDownloads(downloads) : busyMsg);
+    } catch (err) {
+      // A missed update does no harm: the next one comes a second later
+    }
+  }, 1000);
+  return () => { stopped = true; clearInterval(timer); };
+}
+
+// "Downloading data for this region (first time only): flowdir23.tif, 340 of 820 MB (41%)…"
+function describeDownloads(downloads) {
+  const mb = x => (x < 10 ? x.toFixed(1) : Math.round(x).toLocaleString());
+  const files = downloads.map((d) => {
+    if (d.total_mb) {
+      return `${d.file}, ${mb(d.done_mb)} of ${mb(d.total_mb)} MB (${Math.floor(100 * d.done_mb / d.total_mb)}%)`;
+    }
+    // Before the server has answered, or if it doesn't send the file's size
+    return d.done_mb ? `${d.file}, ${mb(d.done_mb)} MB` : d.file;
+  });
+  return `Downloading data for this region (first time only): ${files.join('; ')}…`;
+}
+
 function showError(msg) {
   errorToast.textContent = msg;
   errorToast.style.display = 'block';
@@ -945,10 +976,12 @@ map.on('click', async (e) => {
   const seq = ++requestSeq;
 
   clearLayers();
-  setLoading(`${TASKS[thisTask].busy} at (${lat.toFixed(4)}, ${lng.toFixed(4)})…`);
+  const busyMsg = `${TASKS[thisTask].busy} at (${lat.toFixed(4)}, ${lng.toFixed(4)})…`;
+  setLoading(busyMsg);
   infoPanel.style.display = 'none';
   document.getElementById('download-links').style.display = 'none';
 
+  const stopWatchingDownloads = watchDownloads(seq, busyMsg);
   let resp, data;
   try {
     resp = await fetch(TASKS[thisTask].endpoint, {
@@ -963,6 +996,8 @@ map.on('click', async (e) => {
     showError('Network or server error. Is the Flask server running?');
     setReady('Error: see console for details');
     return;
+  } finally {
+    stopWatchingDownloads();
   }
 
   // The user clicked again, or switched tasks, while this one ran

@@ -804,6 +804,64 @@ def test_download_does_not_say_to_upgrade_after_a_network_error(monkeypatch, tmp
     assert "pip install --upgrade" not in caplog.text
 
 
+def test_download_reports_its_progress_while_it_runs(monkeypatch, tmp_path):
+    """
+    While pooch downloads a file, _downloads_in_progress lists it with the MB received, for the web app.
+
+    The fake pooch.retrieve drives the progress bar as pooch does: it sets the
+    size, adds whole chunks (so the last one goes past the size), then resets
+    and fills the bar. The download is listed only while it runs.
+    """
+    import delineator.download as download
+    mb = 1024 * 1024
+    seen = []
+
+    def fake_retrieve(url, known_hash, fname, path, progressbar):
+        progressbar.total = 3 * mb
+        progressbar.update(2 * mb)
+        seen.append(download._downloads_in_progress())
+        progressbar.update(2 * mb)
+        seen.append(download._downloads_in_progress())
+        progressbar.reset()
+        progressbar.update(3 * mb)
+        progressbar.close()
+        return str(Path(path) / fname)
+
+    monkeypatch.setattr(download, "_get_remote_file_size", lambda url: None)
+    monkeypatch.setattr(download.pooch, "retrieve", fake_retrieve)
+    config = DelineatorConfig(data_dir=tmp_path, auto_download=True)
+
+    assert download._download_file("basins11.db", config) == tmp_path / "basins11.db"
+
+    assert seen == [
+        [{"file": "basins11.db", "done_mb": 2.0, "total_mb": 3.0}],
+        [{"file": "basins11.db", "done_mb": 3.0, "total_mb": 3.0}],
+    ]
+    assert download._downloads_in_progress() == []
+
+
+def test_download_progress_without_a_size_has_no_total():
+    """A server that doesn't send the file's size gives total_mb None, and the MB received so far."""
+    import delineator.download as download
+
+    with download._DownloadProgress("rivers11.db") as progress:
+        progress.total = 0
+        progress.update(512 * 1024)
+        assert download._downloads_in_progress() == [{"file": "rivers11.db", "done_mb": 0.5, "total_mb": None}]
+
+    assert download._downloads_in_progress() == []
+
+
+def test_failed_download_is_not_left_in_progress(monkeypatch, tmp_path):
+    """A download that fails, as at an HTTP error before any data arrives, is no longer listed."""
+    import delineator.download as download
+
+    result, _ = _download_with_fake_hosts(monkeypatch, tmp_path, {"https://a.example/": _http_error(503)})
+
+    assert result is None
+    assert download._downloads_in_progress() == []
+
+
 def test_stale_data_warning_lists_older_version_folders(monkeypatch, tmp_path, capsys):
     """
     The stale-data notice lists older version folders and legacy folders, not the current one.

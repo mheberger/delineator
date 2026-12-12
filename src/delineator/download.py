@@ -5,9 +5,12 @@ Matthew Heberger, May 2026
 """
 
 import logging
+import sys
+import threading
 import pooch
 from pathlib import Path, PurePosixPath
 import requests
+from tqdm import tqdm
 from urllib.parse import quote
 
 from delineator.constants import HASHES, DATA_DIR_NAME
@@ -15,6 +18,93 @@ from delineator.settings import DelineatorConfig
 
 
 logger = logging.getLogger(__name__)
+
+# The downloads running now, by the id() of each one's _DownloadProgress, for
+# the web app to show while a click waits. The web app answers requests on
+# several threads, so a lock guards them.
+_active_downloads: dict[int, "_DownloadProgress"] = {}
+_active_downloads_lock = threading.Lock()
+
+
+class _DownloadProgress:
+    """
+    The progress bar that pooch updates as it downloads one data file.
+
+    Draws tqdm's bar in the console, as pooch's own bar does, and records how
+    much of the file has arrived, which the web app shows on the page
+    (_downloads_in_progress). Use it as a context manager around
+    pooch.retrieve: the download is listed from entering it to leaving it,
+    whether it succeeds or fails.
+
+    pooch sets ``total`` to the file's size in bytes (0 if the server doesn't
+    send it), calls ``update`` with each chunk's size, and when the file is
+    complete, ``reset``, ``update(total)`` and ``close``.
+    """
+
+    def __init__(self, filename: str):
+        self.filename = filename
+        self.done = 0
+        self._total = 0
+        # Made once pooch has the server's answer, so a failed request draws no bar
+        self._bar = None
+
+    def __enter__(self) -> "_DownloadProgress":
+        with _active_downloads_lock:
+            _active_downloads[id(self)] = self
+        return self
+
+    def __exit__(self, *exc_info) -> None:
+        with _active_downloads_lock:
+            _active_downloads.pop(id(self), None)
+        self.close()
+
+    @property
+    def total(self) -> int:
+        return self._total
+
+    @total.setter
+    def total(self, value: int) -> None:
+        self._total = value
+        if self._bar is None:
+            # As pooch draws its own: ASCII on Windows, whose consoles may lack the block characters
+            self._bar = tqdm(total=value or None, ncols=79, ascii=sys.platform == "win32",
+                             unit="B", unit_scale=True, leave=True)
+
+    def update(self, n: int) -> None:
+        self.done += n
+        if self._bar is not None:
+            self._bar.update(n)
+
+    def reset(self) -> None:
+        self.done = 0
+        if self._bar is not None:
+            self._bar.reset()
+
+    def close(self) -> None:
+        if self._bar is not None:
+            self._bar.close()
+
+    def status(self) -> dict:
+        """
+        How far the download has got: ``{"file": "flowdir23.tif", "done_mb": 340.2, "total_mb": 820.5}``.
+
+        total_mb is None if the server didn't send the file's size.
+        """
+        mb = 1024 * 1024  # as _get_remote_file_size counts them
+        # pooch counts whole chunks, so the last one can take the count past the size
+        done = min(self.done, self._total) if self._total else self.done
+        return {
+            "file": self.filename,
+            "done_mb": round(done / mb, 1),
+            "total_mb": round(self._total / mb, 1) if self._total else None,
+        }
+
+
+def _downloads_in_progress() -> list[dict]:
+    """The data files downloading now, oldest first, as _DownloadProgress.status() describes them."""
+    with _active_downloads_lock:
+        downloads = list(_active_downloads.values())
+    return [download.status() for download in downloads]
 
 # The data files are hosted on Source Cooperative, in the product
 # mghydro/delineator, and served over HTTPS by its data proxy. The hosts are
@@ -133,13 +223,14 @@ def _download_file(relative_path: str, config: DelineatorConfig) -> Path | None:
             logger.info(f"Downloading {relative_path}...")
 
         try:
-            downloaded = pooch.retrieve(
-                url=url,
-                known_hash=known_hash,
-                fname=dest.name,
-                path=dest.parent,
-                progressbar=True,
-            )
+            with _DownloadProgress(relative_path) as progress:
+                downloaded = pooch.retrieve(
+                    url=url,
+                    known_hash=known_hash,
+                    fname=dest.name,
+                    path=dest.parent,
+                    progressbar=progress,
+                )
         except requests.HTTPError as exc:
             logger.warning("Failed to download %s from %s: %s", relative_path, url, exc)
             if exc.response is not None and exc.response.status_code in (404, 410):

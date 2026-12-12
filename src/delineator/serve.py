@@ -22,6 +22,7 @@ from importlib.resources import files
 from flask import Flask, Response, jsonify, request
 
 from delineator.core import delineate, trace_downstream
+from delineator.download import _downloads_in_progress
 from delineator.settings import DelineatorConfig
 
 app = Flask(__name__)
@@ -142,6 +143,21 @@ def _parse_request() -> tuple[float, float, DelineatorConfig] | tuple[Response, 
     return lat, lng, config
 
 
+class _HideProgressPolls(logging.Filter):
+    """
+    Leave the page's GET /progress requests out of the server's request log.
+
+    The page sends one a second while a click waits, and their log lines
+    would break up the console's download progress bar.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return '"GET /progress ' not in record.getMessage()
+
+
+_HIDE_PROGRESS_POLLS = _HideProgressPolls()
+
+
 def _gdf_to_geojson(gdf):
     if gdf is None:
         return None
@@ -211,6 +227,21 @@ def flowpath_endpoint() -> Response:
     return jsonify({"flowpath": _gdf_to_geojson(flowpath_gdf)})
 
 
+@app.route("/progress")
+def progress_endpoint() -> Response:
+    """
+    List the data files downloading now, so the page can show them while a click waits.
+
+    The first click in a region downloads its data files, which can take
+    minutes, inside the /delineate or /flowpath request. The page asks here
+    about once a second until that request returns. The answer is
+    ``{"downloads": [{"file": "flowdir23.tif", "done_mb": 340.2, "total_mb": 820.5}]}``,
+    or an empty list. It covers every download in the server, not only this
+    browser's: the app is meant for one user on their own computer.
+    """
+    return jsonify({"downloads": _downloads_in_progress()})
+
+
 # ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
@@ -262,6 +293,8 @@ def serve(
     # take over the logging of every program that imports delineator.
     # basicConfig does nothing if logging is already configured.
     logging.basicConfig(level=logging.WARNING)
+    # werkzeug logs each request; addFilter skips a filter it already has
+    logging.getLogger("werkzeug").addFilter(_HIDE_PROGRESS_POLLS)
 
     print("\n  Global Watershed Delineator Local Web App")
     print("  -----------------------------------------")

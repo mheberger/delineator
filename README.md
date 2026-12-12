@@ -725,6 +725,10 @@ Open your web browser and visit [http://localhost:5000](http://localhost:5000).
 The web app enables the [`cache`](#caching) option by default, so repeated 
 clicks along the same river are much faster than the first.
 
+The first click in a region outside Iceland downloads that region's data
+files, which can take a few minutes. The status bar at the top of the page
+shows each file as it downloads, with the MB received so far.
+
 As on Global Watersheds, each click does one of two tasks, chosen at the top
 of the page: **🛁 Upstream - Delineate watershed** or **🌊 Downstream - Trace
 flow path**. The keys U or W, and D or F, switch between them. A

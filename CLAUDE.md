@@ -205,6 +205,10 @@ Module map:
 - `smoothing.py` — optional output beautification (`config.smooth`): Catmull-Rom splines for
   rivers, Chaikin corner cutting for the watershed boundary. Runs last, after simplify/clean.
 - `data.py` / `download.py` — locating and fetching data files (pooch, hashes, stale-data warnings).
+  pooch draws its progress through `download._DownloadProgress`, which also records each
+  running download in module-level state. The web app's `/progress` route serves that
+  record, and the page polls it while a click waits, so a first click in a region shows
+  its downloads in the status bar. `download.py` knows nothing of Flask.
 - `constants.py` — megabasin IDs, pixel geometry, `HASHES`, `DATA_DIR_NAME`.
 - `util.py` — `write_outputs` and geometry helpers. `validation.py` — CSV normalization.
 - `cli.py` — Click commands. `serve.py` — Flask web app.

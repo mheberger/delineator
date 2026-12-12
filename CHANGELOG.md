@@ -34,6 +34,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   while Return rivers is off, or Stream threshold in low-res mode. The new
   `/flowpath` endpoint takes the same request body as `/delineate` and
   returns `{"flowpath": ...}`.
+- The web app shows data downloads on the page. The first click in a region
+  downloads its data files, which can take minutes; the status bar now names
+  each file as it downloads, with the MB received and the percentage, where
+  before only the server's console showed it. While a click waits, the page
+  polls a new `/progress` endpoint once a second; those requests are left
+  out of the server's request log.
 - `delineate -o FILE` (or `--output`) names the output file for a single
   `--point`, folder included, and its extension sets the format:
   `-o D:/watersheds/olfusa.geojson`. With one file per layer, the other

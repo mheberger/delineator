@@ -8,6 +8,7 @@ flow path downstream from it.
 """
 
 import importlib
+import logging
 
 import pytest
 from shapely.geometry import shape
@@ -118,3 +119,43 @@ def test_endpoints_reject_bad_requests(client, endpoint, body, message):
 
     assert resp.status_code == 400
     assert message in resp.get_json()["error"]
+
+
+def test_progress_endpoint_lists_the_downloads_running(client):
+    """
+    GET /progress lists the data files downloading now, with the MB received, and nothing once they finish.
+
+    The page asks while a click waits, since the first click in a region
+    downloads its data files inside the /delineate or /flowpath request.
+    """
+    from delineator.download import _DownloadProgress
+    mb = 1024 * 1024
+
+    assert client.get("/progress").get_json() == {"downloads": []}
+
+    with _DownloadProgress("accum23.tif") as progress:
+        progress.total = 4 * mb
+        progress.update(mb)
+        resp = client.get("/progress")
+
+    assert resp.status_code == 200
+    assert resp.get_json() == {"downloads": [{"file": "accum23.tif", "done_mb": 1.0, "total_mb": 4.0}]}
+    assert client.get("/progress").get_json() == {"downloads": []}
+
+
+def test_request_log_leaves_out_progress_polls():
+    """
+    werkzeug's request log leaves out the page's GET /progress polls, and keeps every other request.
+
+    The page polls once a second while a click waits, and the lines would
+    break up the console's download progress bar.
+    """
+    hide = serve_module._HideProgressPolls()
+
+    def request_line(line):
+        return logging.LogRecord("werkzeug", logging.INFO, __file__, 0, "%s - - [%s] %s",
+                                 ("127.0.0.1", "12/Dec/2026 09:10:42", line), None)
+
+    assert not hide.filter(request_line('"GET /progress HTTP/1.1" 200 -'))
+    assert hide.filter(request_line('"POST /delineate HTTP/1.1" 200 -'))
+    assert hide.filter(request_line('"GET / HTTP/1.1" 200 -'))
