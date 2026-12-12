@@ -229,10 +229,12 @@
     }
     #task:hover, #task:focus { border-color: var(--accent); outline: none; }
 
-    /* Options that don't apply to flow paths are dimmed in that task */
+    /* Options that don't apply are dimmed: those for watersheds only in the
+       flow path task, and those that need an option that is off (data-needs) */
     #options-panel .fp-hint { display: none; }
     #options-panel.flowpath .fp-hint { display: block; }
-    #options-panel.flowpath .ws-only { opacity: 0.4; }
+    #options-panel.flowpath .ws-only,
+    #options-panel .needs-off { opacity: 0.4; }
 
     #info-panel .info-block.task-hidden { display: none; }
 
@@ -388,13 +390,13 @@
 <div id="options-panel">
   <h3>Delineation Options</h3>
   <div class="hint">Settings apply to your next click on the map.</div>
-  <div class="hint fp-hint">Greyed-out options apply to watersheds only.</div>
+  <div class="hint fp-hint">Greyed-out options apply to watersheds only, or need another option turned on.</div>
 
   <div class="opt-group">
     <label class="opt-check"><input type="checkbox" id="opt-high_res" checked> High-resolution mode<span class="opt-info" data-tip="Use pixel-scale raster data near the point you click. For a watershed, split the outlet's unit catchment for an accurate boundary; if off, the watershed comes out slightly too large and includes some area just downstream of the outlet, often fine for very large watersheds. For a flow path, trace from the exact point you clicked across the flow direction raster to the river; if off, the path starts at the top of the river reach in the unit catchment you clicked.">i</span></label>
     <label class="opt-check ws-only"><input type="checkbox" id="opt-outlets" checked> Return outlet points<span class="opt-info" data-tip="Show the outlet on the map: the point you clicked (requested) and, when snapping is on, the point it was moved to on the river (snapped).">i</span></label>
     <label class="opt-check ws-only"><input type="checkbox" id="opt-rivers" checked> Return rivers<span class="opt-info" data-tip="Return the river flowlines within the watershed as a separate layer.">i</span></label>
-    <div class="opt-num ws-only">
+    <div class="opt-num ws-only" data-needs="rivers">
       <label for="opt-num_stream_orders">Stream orders <span class="opt-info" data-tip="How many stream orders of rivers to include. Higher values add more small tributaries; 9 or more returns every reach. Only used when 'Return rivers' is on.">i</span></label>
       <input type="number" id="opt-num_stream_orders" min="1" step="1" value="4">
     </div>
@@ -402,27 +404,27 @@
 
   <div class="opt-group">
     <label class="opt-check ws-only"><input type="checkbox" id="opt-fill" checked> Fill holes<span class="opt-info" data-tip="Fill small interior 'donut holes' caused by minor errors in the source data, giving a cleaner boundary and smaller files.">i</span></label>
-    <div class="opt-num ws-only">
+    <div class="opt-num ws-only" data-needs="fill">
       <label for="opt-fill_area_max">Max hole area (km²) <span class="opt-info" data-tip="Only fill holes smaller than this, in km². Set to 0 to fill every hole. Only used when 'Fill holes' is on.">i</span></label>
       <input type="number" id="opt-fill_area_max" min="0" step="0.5" value="1.0">
     </div>
     <label class="opt-check ws-only"><input type="checkbox" id="opt-clean" checked> Clean boundary<span class="opt-info" data-tip="Repair tiny seams and slivers in the boundary polygon with a small buffer in-and-out.">i</span></label>
     <label class="opt-check"><input type="checkbox" id="opt-simplify"> Simplify output<span class="opt-info" data-tip="Simplify the watershed boundary and river lines using the Douglas–Peucker algorithm to reduce file size and smooth the jagged 'staircase' look of raw pixel edges.">i</span></label>
-    <div class="opt-num">
-      <label for="opt-simplify_tolerance">Simplify tol. (km) <span class="opt-info" data-tip="Maximum distance (km) a boundary vertex may move when simplifying. Larger values give a simpler, coarser boundary. Only used when 'Simplify boundary' is on.">i</span></label>
+    <div class="opt-num" data-needs="simplify">
+      <label for="opt-simplify_tolerance">Simplify tol. (km) <span class="opt-info" data-tip="Maximum distance (km) a boundary vertex may move when simplifying. Larger values give a simpler, coarser boundary. Only used when 'Simplify output' is on.">i</span></label>
       <input type="number" id="opt-simplify_tolerance" min="0" step="0.05" value="0.10">
     </div>
-    <label class="opt-check"><input type="checkbox" id="opt-smooth"> Smooth output<span class="opt-info" data-tip="Smooth the output for a more natural look: Catmull-Rom splines for rivers, Chaikin corner-cutting for the watershed boundary. Works best with 'Simplify boundary' on; smoothing runs after simplification.">i</span></label>
+    <label class="opt-check"><input type="checkbox" id="opt-smooth"> Smooth output<span class="opt-info" data-tip="Smooth the output for a more natural look: Catmull-Rom splines for rivers, Chaikin corner-cutting for the watershed boundary. Works best with 'Simplify output' on; smoothing runs after simplification.">i</span></label>
   </div>
 
   <div class="opt-group">
-    <label class="opt-check ws-only"><input type="checkbox" id="opt-snapping" checked> Snap outlet to river<span class="opt-info" data-tip="Move the outlet to the nearest river cell before delineating. Turn off to disable pour point snapping and use your exact click. Useful only if you have already placed the point precisely on the channel. Turning this off usually gives bad results--watersheds much smaller than the one you're looking for.">i</span></label>
+    <label class="opt-check ws-only" data-needs="high_res"><input type="checkbox" id="opt-snapping" checked> Snap outlet to river<span class="opt-info" data-tip="Move the outlet to the nearest river cell before delineating. Turn off to disable pour point snapping and use your exact click. Useful only if you have already placed the point precisely on the channel. Turning this off usually gives bad results--watersheds much smaller than the one you're looking for. Only used when 'High-resolution mode' is on.">i</span></label>
     <div class="opt-num">
       <label for="opt-search_dist">Search dist. (km) <span class="opt-info" data-tip="Maximum distance (km) for two searches: the nearest catchment, if your click isn't inside one, and the nearest river to snap the outlet to. If no river is that close, delineation fails. For a flow path that starts offshore, the second search is for the nearest land instead. Range 0.1–50 km.">i</span></label>
       <input type="number" id="opt-search_dist" min="0.1" max="50" step="0.1" value="5.0">
     </div>
-    <div class="opt-num ws-only">
-      <label for="opt-stream_threshold_km2">Stream threshold (km²) <span class="opt-info" data-tip="Minimum upstream drainage area (km²) for a cell to count as a river when snapping. This is also the smallest watershed you can delineate. Too low can snap onto minor channels; above 25 km², small headwater outlets may fail to snap.">i</span></label>
+    <div class="opt-num ws-only" data-needs="high_res snapping">
+      <label for="opt-stream_threshold_km2">Stream threshold (km²) <span class="opt-info" data-tip="Minimum upstream drainage area (km²) for a cell to count as a river when snapping. This is also the smallest watershed you can delineate. Too low can snap onto minor channels; above 25 km², small headwater outlets may fail to snap. Only used when 'High-resolution mode' and 'Snap outlet to river' are on.">i</span></label>
       <input type="number" id="opt-stream_threshold_km2" min="0.1" step="0.1" value="25.0">
     </div>
   </div>
@@ -728,13 +730,30 @@ const OPT_DEFAULTS = {};
   OPT_DEFAULTS[name] = el.type === 'checkbox' ? el.checked : el.value;
 });
 
+// Grey out the options that need a checkbox that is off, named in their
+// data-needs attribute: Stream orders needs Return rivers, and so on. They
+// stay editable, as the watershed-only options do in the flow path task.
+function updateOptionsInUse() {
+  optionsPanel.querySelectorAll('[data-needs]').forEach((el) => {
+    const off = el.dataset.needs.split(' ').some(name => !document.getElementById('opt-' + name).checked);
+    el.classList.toggle('needs-off', off);
+  });
+}
+BOOL_OPTS.forEach((name) => {
+  document.getElementById('opt-' + name).addEventListener('change', updateOptionsInUse);
+});
+
 document.getElementById('opt-reset').addEventListener('click', () => {
   for (const [name, val] of Object.entries(OPT_DEFAULTS)) {
     const el = document.getElementById('opt-' + name);
     if (el.type === 'checkbox') el.checked = val;
     else el.value = val;
   }
+  updateOptionsInUse();  // setting .checked fires no change event
 });
+
+// The browser may restore the checkboxes on reload
+updateOptionsInUse();
 
 // Build the options object sent with each delineation request. Number fields
 // left blank are omitted so the server falls back to its own default.

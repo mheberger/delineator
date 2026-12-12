@@ -29,7 +29,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   upstream of the point, or trace the flow path downstream from it (keys
   U/W and D/F). The flow path starts at the point clicked. The info panel
   gives its length and number of river reaches, and a button downloads it
-  as GeoJSON. Options that apply only to watersheds are greyed out. The new
+  as GeoJSON. Options that apply only to watersheds are greyed out.
+  So are options that need another one turned on, such as Stream orders
+  while Return rivers is off, or Stream threshold in low-res mode. The new
   `/flowpath` endpoint takes the same request body as `/delineate` and
   returns `{"flowpath": ...}`.
 - `delineate -o FILE` (or `--output`) names the output file for a single
