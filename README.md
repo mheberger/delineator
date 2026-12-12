@@ -91,8 +91,8 @@ pip install "delineator[parquet]"
 
 ## Quick start
 
-The bundled Iceland data lets you run immediately after installation; no separate 
-download required.
+The `delineator` package comes bundled with data for Iceland, letting you test or demo the software
+immediately after installation, without needing to download large data files.
 
 ### Command line usage
 
