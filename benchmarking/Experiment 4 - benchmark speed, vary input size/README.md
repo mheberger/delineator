@@ -12,6 +12,11 @@ So we are not holding the area constant, but rather the number of upstream grid 
 To find the outlet location that corresponds to a 10 million pixel watersheds, 
 I used the Matlab script `find_outlets_with_10M_upstream_pixels.m`. I used this 
 to search for an outlet in each of the 61 major drainage basins, or megabasins. 
+`find_outlets_with_10M_upstream_pixels.py` is a Python port of it (December 2026). 
+It reads delineator's v4 accumulation rasters and also writes each outlet's number 
+of upstream cells (`upstream_cells`). It finds the same 46 cells as the Matlab script. 
+Its output is `expt4_outlets_upstream_cells.csv`; `expt4_outlets.csv` is the Matlab 
+script's output, kept as the benchmark used it.
 
 The scripts open the flow accumulation georasters as a matrix, and searches for
  a pixel with the value 10e6, and determines its lat, lng coordinates. 
