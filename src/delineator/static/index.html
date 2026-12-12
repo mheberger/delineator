@@ -968,10 +968,19 @@ function showFlowpath(lat, lng, data) {
 }
 
 // ── Click: delineate or trace ─────────────────────────────────────────────
+// Clicked points are rounded to 4 decimal places, as the pointer readout
+// shows them: about 11 m, well under the data's 90 m pixels. The request,
+// the status bar and the markers all use the point the user saw.
+const round4 = x => Math.round(x * 1e4) / 1e4;
+
 map.on('click', async (e) => {
   // wrap() keeps longitude in [-180, 180] after panning across the
   // antimeridian, where the map shows another copy of the world
-  const { lat, lng } = e.latlng.wrap();
+  const clicked = e.latlng.wrap();
+  const lat = round4(clicked.lat);
+  // The server takes longitudes strictly between -180 and 180, which a
+  // click within 6 m of the antimeridian would round to
+  const lng = Math.min(Math.max(round4(clicked.lng), -179.9999), 179.9999);
   const thisTask = task;
   const seq = ++requestSeq;
 

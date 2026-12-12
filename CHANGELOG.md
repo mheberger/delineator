@@ -59,6 +59,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   wrote `watershed.gpkg`, replacing the last one, or failing on Windows while
   it was open in QGIS. Names you choose, with `-o`, `--id` or a CSV's ids, are
   still replaced.
+- The web app rounds a clicked point to 4 decimal places (about 11 m, well
+  under the data's 90 m pixels) before sending it, as its pointer readout
+  shows it. It sent the map's full precision, as in 64.710718273.
 - `delineate` now lists each file as it writes it. The closing "Done. Output
   written to output/" line is gone for `--point`; for `--csv` it now says how
   many of the outlets were written.
