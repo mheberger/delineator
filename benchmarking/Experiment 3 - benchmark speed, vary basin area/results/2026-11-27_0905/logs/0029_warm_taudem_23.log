@@ -1,0 +1,310 @@
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 7.417385
+Compute time: 15.489462
+Write time: 4.245968
+Total time: 27.152815
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 9.866681
+Compute time: 18.011420
+Write time: 4.454773
+Total time: 32.332875
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 6.142852
+Compute time: 17.122162
+Write time: 4.267202
+Total time: 27.532216
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 7.497609
+Compute time: 17.755802
+Write time: 4.090366
+Total time: 29.343776
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 9.244168
+Compute time: 17.364714
+Write time: 4.740291
+Total time: 31.349173
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 11.339803
+Compute time: 15.049916
+Write time: 4.390467
+Total time: 30.780187
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 10.029708
+Compute time: 16.597903
+Write time: 4.317643
+Total time: 30.945254
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 9.273885
+Compute time: 16.835700
+Write time: 4.288791
+Total time: 30.398376
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 7.461569
+Compute time: 18.733065
+Write time: 4.218059
+Total time: 30.412694
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 9.594767
+Compute time: 19.294214
+Write time: 4.829988
+Total time: 33.718968
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 7.517468
+Compute time: 17.952747
+Write time: 4.246460
+Total time: 29.716674
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 9.576635
+Compute time: 17.902423
+Write time: 4.858010
+Total time: 32.337067
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 8.387737
+Compute time: 19.701823
+Write time: 4.574961
+Total time: 32.664521
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 7.915999
+Compute time: 19.787291
+Write time: 4.524215
+Total time: 32.227505
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 8.349470
+Compute time: 19.876947
+Write time: 4.296476
+Total time: 32.522893
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 8.462433
+Compute time: 16.521858
+Write time: 4.136996
+Total time: 29.121287
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 8.863737
+Compute time: 18.354983
+Write time: 4.461896
+Total time: 31.680616
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 9.467114
+Compute time: 15.512291
+Write time: 4.521498
+Total time: 29.500903
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 5.824030
+Compute time: 18.545562
+Write time: 4.384993
+Total time: 28.754585
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 10.673178
+Compute time: 15.821437
+Write time: 4.139374
+Total time: 30.633990
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 7.103859
+Compute time: 18.360179
+Write time: 4.742808
+Total time: 30.206847
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 6.761277
+Compute time: 19.930845
+Write time: 4.201004
+Total time: 30.893126
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 7.235309
+Compute time: 22.577867
+Write time: 4.617322
+Total time: 34.430499
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 6.742277
+Compute time: 17.019980
+Write time: 4.141282
+Total time: 27.903540
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 9.146676
+Compute time: 18.410904
+Write time: 4.309953
+Total time: 31.867533
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 9.066904
+Compute time: 14.289258
+Write time: 4.574072
+Total time: 27.930234
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 8.627282
+Compute time: 16.512340
+Write time: 4.487459
+Total time: 29.627080
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 9.919174
+Compute time: 21.059706
+Write time: 4.446979
+Total time: 35.425859
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 5.776549
+Compute time: 21.621799
+Write time: 4.439456
+Total time: 31.837804
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 7.938017
+Compute time: 14.382525
+Write time: 4.120350
+Total time: 26.440892
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 3 - benchmark speed, vary basin area\_scratch\taudem_18720\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 9.071875
+Compute time: 18.775934
+Write time: 4.816240
+Total time: 32.664050

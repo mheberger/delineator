@@ -1,5 +1,6 @@
 .idea/
 .junie
+manuscript/
 .pytest_cache
 /tests/output/
 .ruff_cache

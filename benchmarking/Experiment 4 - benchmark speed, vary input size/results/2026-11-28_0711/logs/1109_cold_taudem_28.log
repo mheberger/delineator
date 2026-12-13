@@ -1,0 +1,10 @@
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir28.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Experiment 4 - benchmark speed, vary input size\_scratch\taudem_15372\watershed.tif, Anticipated size (GB):8.06
+Size: 4
+Read time: 13.275952
+Compute time: 25.464631
+Write time: 5.717158
+Total time: 44.457741

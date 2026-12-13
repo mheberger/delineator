@@ -1,0 +1,5 @@
+Experiment 2: CAC of each tool's watershed against the USGS NLDI reference, 120 gages.
+Bins 0.05 wide (last bin includes 1.0); counts printed on the end bins only.
+delineator 3.0: mean 0.922, median 0.970, CAC > 0.9: 94, CAC < 0.1: 1; per bin: [1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 2, 0, 1, 3, 2, 4, 11, 13, 81]
+ESRI ArcGIS Online: mean 0.841, median 0.990, CAC > 0.9: 96, CAC < 0.1: 16; per bin: [16, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 4, 7, 89]
+Smoke Creek, NV (10353800): the reference appears to be wrong; both tools score 0.01.

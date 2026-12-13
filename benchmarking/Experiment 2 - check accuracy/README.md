@@ -104,9 +104,42 @@ comparing delineator with ESRI.
 
 ![scatterplot.png](scatterplot.png)
 
-- `make_histogram.m` - Makes a histogram of the CACs, for the manuscript. 
+- `make_histogram.m` - Made the histogram of the version 1 CACs. Superseded by
+  `py/make_figure.py` (see below).
 
 ![expt2_histogram.png](expt2_histogram.png)
+
+## Re-run with delineator 3.0 (December 2026)
+
+The original delineator watersheds (in Dropbox, `watersheds/mine`) were made
+with version 1: v1.0 in April 2023 for the first 100 gages, v1.3 in February
+2025 for the 20 West Coast gages. They were not made with default settings.
+Version 1's experimental `MATCH_AREAS` option was on, which moved an outlet to
+a nearby reach whose upstream area matched the gage's reported drainage area.
+That option no longer exists, and ESRI's tool had no area information, so
+the comparison in the manuscript now uses delineator 3.0 with its default
+settings.
+
+- `py/rerun_v3.py` delineates the 120 gages with the current package (v4 data,
+  default settings except `rivers` and `outlets`, which don't change the
+  polygon). It writes the watersheds to Dropbox, `watersheds/delineator_v3`,
+  and the CACs for v3, v1 and ESRI to `results/cacs_v3.csv`. The whole run
+  takes under a minute.
+- `py/make_figure.py` draws the manuscript's histogram from that file, in
+  `figures/expt2_cac_histogram.{pdf,png,txt}`.
+
+Results: mean CAC 0.922 (v1: 0.919), median 0.970 (v1: 0.971). Five gages
+changed by more than 0.01:
+
+- **Improved:** Marshyhope Creek (01488500) went from 0.007 to 0.874, and Big
+  Sunflower River (07288500) from 0.090 to 0.479. In version 1, area matching
+  had moved both outlets to the wrong river.
+- **Worse:** Poplar River (06178000) went from 0.568 to 0.203, Tomichi Creek
+  (09115500) from 0.985 to 0.599, and Tangipahoa River (07375300) from 0.968 to
+  0.788. Each gage is near a confluence, and its coordinates fall inside the
+  unit catchment of the neighbouring reach, in the raw MERIT-Basins polygons
+  too. Version 3 snaps only within that catchment, so the outlet lands on the
+  wrong reach. Version 1's area matching had corrected these.
 
 ## Conclusion
 

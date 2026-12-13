@@ -1,0 +1,40 @@
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Pilot - fair speed comparison\_scratch\taudem_14868\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 7.959120
+Compute time: 17.101350
+Write time: 4.522335
+Total time: 29.582805
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Pilot - fair speed comparison\_scratch\taudem_14868\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 5.919483
+Compute time: 16.981553
+Write time: 4.295777
+Total time: 27.196813
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Pilot - fair speed comparison\_scratch\taudem_14868\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 6.673403
+Compute time: 17.479135
+Write time: 4.116838
+Total time: 28.269376
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir23.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Setting BIGTIFF, File: C:\Users\mheberger\Documents\delineator\benchmarking\Pilot - fair speed comparison\_scratch\taudem_14868\watershed.tif, Anticipated size (GB):6.05
+Size: 4
+Read time: 8.431344
+Compute time: 19.017556
+Write time: 4.276427
+Total time: 31.725327

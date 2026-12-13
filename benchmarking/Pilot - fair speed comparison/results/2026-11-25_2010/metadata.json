@@ -1,0 +1,267 @@
+{
+  "collected_utc": "2026-11-26T04:10:26.700587+00:00",
+  "os": "Windows-11-10.0.26300-SP0",
+  "python": "3.14.4 (tags/v3.14.4:23116f9, Apr  7 2026, 14:10:54) [MSC v.1944 64 bit (AMD64)]",
+  "python_executable": "C:\\Users\\mheberger\\Documents\\delineator\\.venv\\Scripts\\python.exe",
+  "cpu": {
+    "logical_processors": 8,
+    "name": "Intel(R) Core(TM) i7-10610U CPU @ 1.80GHz",
+    "physical_cores": 4,
+    "max_clock_mhz": 2304
+  },
+  "memory_mb": {
+    "total_mb": 32368.484375,
+    "available_mb": 23354.3359375
+  },
+  "on_ac_power": true,
+  "power_scheme": {
+    "plan": "Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)",
+    "ActiveOverlayAcPowerScheme": "Best performance",
+    "ActiveOverlayDcPowerScheme": "Balanced"
+  },
+  "storage": {
+    "C:": {
+      "Drive": "C",
+      "FileSystem": "NTFS",
+      "Disk": "Micron 2300 NVMe 1024GB",
+      "MediaType": "SSD",
+      "BusType": "NVMe",
+      "SizeGB": 954
+    }
+  },
+  "antivirus": {
+    "antivirus_products": [
+      "Windows Defender"
+    ],
+    "running_as_admin": false,
+    "AMRunningMode": "Normal",
+    "RealTimeProtectionEnabled": true,
+    "OnAccessProtectionEnabled": true,
+    "AMProductVersion": "4.18.26100.4",
+    "exclusions_readable": false,
+    "data_folders_excluded": {
+      "C:\\Data\\GIS\\MERITHydro\\fdir_taudem": null,
+      "C:\\Users\\mheberger\\Documents\\delineator\\benchmarking\\Pilot - fair speed comparison\\_scratch": null,
+      "C:\\Users\\mheberger\\Documents\\delineator\\src\\delineator\\data": null,
+      "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data": null
+    }
+  },
+  "packages": {
+    "delineator": "2.2.7",
+    "pysheds": "0.5",
+    "numpy": "2.5.5",
+    "numba": "0.68.1",
+    "shapely": "2.2.0",
+    "geopandas": "1.2.0",
+    "pyogrio": "0.13.0",
+    "rasterio": "1.5.2",
+    "pyproj": "3.8.0",
+    "pandas": "3.1.1",
+    "scipy": "1.18.1",
+    "pyshp": "3.1.9",
+    "GDAL": "3.12.2"
+  },
+  "taudem": {
+    "gagewatershed": "C:\\Program Files\\TauDEM\\TauDEM5Exe\\GageWatershed.EXE",
+    "version": {
+      "FileVersion": null,
+      "ProductVersion": null,
+      "ProductName": null
+    }
+  },
+  "mpi": {
+    "mpiexec": "C:\\Program Files\\Microsoft MPI\\Bin\\mpiexec.EXE",
+    "version": {
+      "FileVersion": "10.1.12498.52",
+      "ProductVersion": "10.1.12498.52",
+      "ProductName": "Microsoft\u00a9 CoReXT"
+    }
+  },
+  "delineator_repo": {
+    "commit": "f0648ca6e08e9e91f7ca156ab1704c77be124b1f",
+    "describe": "v2.2.6-25-gf0648ca-dirty",
+    "dirty_files": ""
+  },
+  "arguments": {
+    "outlets": "C:\\Users\\mheberger\\Documents\\delineator\\benchmarking\\Pilot - fair speed comparison\\pilot_outlets.csv",
+    "config": "C:\\Users\\mheberger\\Documents\\delineator\\benchmarking\\Pilot - fair speed comparison\\bench_config.json",
+    "tools": [
+      "delineator",
+      "pysheds",
+      "taudem"
+    ],
+    "scenarios": [
+      "warm",
+      "cold"
+    ],
+    "ids": null,
+    "warm_rounds": 5,
+    "cold_reps": 3,
+    "seed": 2026,
+    "block_timeout": 7200,
+    "cold_timeout": 3600,
+    "quick": false,
+    "label": ""
+  },
+  "config": {
+    "delineator_data_dir": "C:/Users/mheberger/Documents/watershed_app/static/data",
+    "pysheds_fdir": "C:/Users/mheberger/Documents/watershed_app/static/data/flowdir{mb}.tif",
+    "taudem_fdir": "C:/Data/GIS/MERITHydro/fdir_taudem/flowdir{mb}.tif",
+    "taudem_processes": 4,
+    "mpiexec": "mpiexec",
+    "gagewatershed": "GageWatershed",
+    "scratch_dir": "C:\\Users\\mheberger\\Documents\\delineator\\benchmarking\\Pilot - fair speed comparison\\_scratch"
+  },
+  "outlets": [
+    {
+      "id": 6401310,
+      "megabasin": 27,
+      "lat": 65.5891666667,
+      "lng": -23.1275
+    },
+    {
+      "id": 6401120,
+      "megabasin": 27,
+      "lat": 63.9341666667,
+      "lng": -20.63
+    },
+    {
+      "id": 6604635,
+      "megabasin": 23,
+      "lat": 56.36,
+      "lng": -4.0008333333
+    },
+    {
+      "id": 6118800,
+      "megabasin": 23,
+      "lat": 50.1,
+      "lng": 1.83
+    },
+    {
+      "id": 6335070,
+      "megabasin": 23,
+      "lat": 50.4441666667,
+      "lng": 7.3933333333
+    },
+    {
+      "id": 3649511,
+      "megabasin": 62,
+      "lat": -15.9225,
+      "lng": -50.1716666667
+    },
+    {
+      "id": 3618730,
+      "megabasin": 62,
+      "lat": 2.8708333333,
+      "lng": -61.44
+    },
+    {
+      "id": 3618052,
+      "megabasin": 62,
+      "lat": -0.195,
+      "lng": -66.8008333333
+    },
+    {
+      "id": 3627035,
+      "megabasin": 62,
+      "lat": -7.5016666667,
+      "lng": -63.0158333333
+    },
+    {
+      "id": 9,
+      "megabasin": 62,
+      "lat": -0.4366666667,
+      "lng": -50.7383333333
+    }
+  ],
+  "data_files": [
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem\\flowdir23.tif",
+      "bytes": 133151847,
+      "modified": "2023-11-20T13:32:38.528353+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem\\flowdir27.tif",
+      "bytes": 8363455,
+      "modified": "2023-11-20T13:40:08.771200+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem\\flowdir62.tif",
+      "bytes": 396694299,
+      "modified": "2023-11-20T14:37:44.609824+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\delineator\\src\\delineator\\data\\megabasins.db",
+      "bytes": 52879360,
+      "modified": "2026-11-24T17:23:04.475790+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum23.tif",
+      "bytes": 361440237,
+      "modified": "2022-07-12T12:05:08+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum27.tif",
+      "bytes": 30131130,
+      "modified": "2022-07-12T12:13:46+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum62.tif",
+      "bytes": 969773232,
+      "modified": "2022-07-12T13:28:38+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins23.db",
+      "bytes": 364265472,
+      "modified": "2026-07-11T17:08:13.715054+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins27.db",
+      "bytes": 36397056,
+      "modified": "2026-07-11T17:08:19.664322+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins62.db",
+      "bytes": 1384366080,
+      "modified": "2026-07-11T17:09:40.287469+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir23.tif",
+      "bytes": 134428240,
+      "modified": "2022-06-06T09:20:03.406591+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir27.tif",
+      "bytes": 8552403,
+      "modified": "2022-06-06T09:23:21.398318+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir62.tif",
+      "bytes": 398814564,
+      "modified": "2022-06-06T07:28:54.142071+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers23.db",
+      "bytes": 78290944,
+      "modified": "2026-07-04T16:48:04.852065+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers27.db",
+      "bytes": 12398592,
+      "modified": "2026-07-04T16:48:10.459444+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers62.db",
+      "bytes": 279019520,
+      "modified": "2026-07-04T16:49:15.075826+00:00"
+    }
+  ],
+  "purge_calibration": {
+    "file": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins62.db",
+    "warm_us": 5.137109376107674,
+    "cold_us": 245.23476562876567,
+    "threshold_us": 35.49363060971785,
+    "ratio": 47.73789064514276
+  },
+  "elapsed_s": 8188.743255400001
+}

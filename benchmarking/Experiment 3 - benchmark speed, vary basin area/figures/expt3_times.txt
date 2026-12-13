@@ -1,0 +1,1 @@
+Points: median per outlet. Bars: interquartile range, mostly hidden by the points (typically 5% of the median).

@@ -1,0 +1,9 @@
+Gage Watershed version 5.5.0
+Input file C:\Data\GIS\MERITHydro\fdir_taudem\flowdir36.tif has geographic coordinate system.
+Nodata value input to create partition from file: 0.000000
+Nodata value recast to int16_t used in partition raster: 0
+Size: 4
+Read time: 0.931222
+Compute time: 3.276253
+Write time: 0.682479
+Total time: 4.889954

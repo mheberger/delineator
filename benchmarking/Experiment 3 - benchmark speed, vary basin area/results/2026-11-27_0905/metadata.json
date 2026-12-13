@@ -1,0 +1,821 @@
+{
+  "collected_utc": "2026-11-27T17:05:48.759283+00:00",
+  "os": "Windows-11-10.0.26300-SP0",
+  "python": "3.14.4 (tags/v3.14.4:23116f9, Apr  7 2026, 14:10:54) [MSC v.1944 64 bit (AMD64)]",
+  "python_executable": "C:\\Users\\mheberger\\Documents\\delineator\\.venv\\Scripts\\python.exe",
+  "cpu": {
+    "logical_processors": 8,
+    "name": "Intel(R) Core(TM) i7-10610U CPU @ 1.80GHz",
+    "physical_cores": 4,
+    "max_clock_mhz": 2304
+  },
+  "memory_mb": {
+    "total_mb": 32368.484375,
+    "available_mb": 24657.109375
+  },
+  "on_ac_power": true,
+  "power_scheme": {
+    "plan": "Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)",
+    "ActiveOverlayAcPowerScheme": "Best performance",
+    "ActiveOverlayDcPowerScheme": "Balanced"
+  },
+  "storage": {
+    "C:": {
+      "Drive": "C",
+      "FileSystem": "NTFS",
+      "Disk": "Micron 2300 NVMe 1024GB",
+      "MediaType": "SSD",
+      "BusType": "NVMe",
+      "SizeGB": 954
+    }
+  },
+  "antivirus": {
+    "antivirus_products": [
+      "Windows Defender"
+    ],
+    "running_as_admin": false,
+    "AMRunningMode": "Normal",
+    "RealTimeProtectionEnabled": true,
+    "OnAccessProtectionEnabled": true,
+    "AMProductVersion": "4.18.26100.4",
+    "exclusions_readable": false,
+    "data_folders_excluded": {
+      "C:\\Data\\GIS\\MERITHydro\\fdir_taudem": null,
+      "C:\\Users\\mheberger\\Documents\\delineator\\benchmarking\\Experiment 3 - benchmark speed, vary basin area\\_scratch": null,
+      "C:\\Users\\mheberger\\Documents\\delineator\\src\\delineator\\data": null,
+      "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data": null
+    }
+  },
+  "packages": {
+    "delineator": "2.3.0",
+    "pysheds": "0.5",
+    "numpy": "2.5.5",
+    "numba": "0.68.1",
+    "shapely": "2.2.0",
+    "geopandas": "1.2.0",
+    "pyogrio": "0.13.0",
+    "rasterio": "1.5.2",
+    "pyproj": "3.8.0",
+    "pandas": "3.1.1",
+    "scipy": "1.18.1",
+    "pyshp": "3.1.9",
+    "GDAL": "3.12.2"
+  },
+  "taudem": {
+    "gagewatershed": "C:\\Program Files\\TauDEM\\TauDEM5Exe\\GageWatershed.EXE",
+    "version": {
+      "FileVersion": null,
+      "ProductVersion": null,
+      "ProductName": null
+    }
+  },
+  "mpi": {
+    "mpiexec": "C:\\Program Files\\Microsoft MPI\\Bin\\mpiexec.EXE",
+    "version": {
+      "FileVersion": "10.1.12498.52",
+      "ProductVersion": "10.1.12498.52",
+      "ProductName": "Microsoft\u00a9 CoReXT"
+    }
+  },
+  "delineator_repo": {
+    "commit": "1249e45d47ec7cff9643bed51c1c4d1e018866cb",
+    "describe": "v2.2.6-31-g1249e45",
+    "dirty_files": ""
+  },
+  "arguments": {
+    "config": "bench_config.json",
+    "outlets": "expt3_outlets_prepared.csv",
+    "tools": [
+      "delineator",
+      "pysheds",
+      "taudem"
+    ],
+    "scenarios": [
+      "warm",
+      "cold"
+    ],
+    "ids": null,
+    "warm_rounds": null,
+    "cold_reps": null,
+    "seed": 2026,
+    "heat_soak": 120,
+    "block_timeout": 7200,
+    "cold_timeout": 3600,
+    "quick": false,
+    "label": ""
+  },
+  "config": {
+    "delineator_data_dir": "C:/Users/mheberger/Documents/watershed_app/static/data",
+    "pysheds_fdir": "C:/Users/mheberger/Documents/watershed_app/static/data/flowdir{mb}.tif",
+    "taudem_fdir": "C:/Data/GIS/MERITHydro/fdir_taudem/flowdir{mb}.tif",
+    "taudem_processes": 4,
+    "mpiexec": "mpiexec",
+    "gagewatershed": "GageWatershed",
+    "scratch_dir": "C:\\Users\\mheberger\\Documents\\delineator\\benchmarking\\Experiment 3 - benchmark speed, vary basin area\\_scratch",
+    "warm_rounds": {
+      "delineator": 20,
+      "pysheds": 5,
+      "taudem": 5
+    },
+    "cold_reps": {
+      "delineator": 10,
+      "pysheds": 3,
+      "taudem": 3
+    }
+  },
+  "outlets": [
+    {
+      "id": 6604635,
+      "megabasin": 23,
+      "lat": 56.36,
+      "lng": -4.0008333333,
+      "accum_pixels": 21116
+    },
+    {
+      "id": 6140700,
+      "megabasin": 23,
+      "lat": 50.065,
+      "lng": 16.5408333333,
+      "accum_pixels": 33139
+    },
+    {
+      "id": 6125620,
+      "megabasin": 23,
+      "lat": 44.3983333333,
+      "lng": 2.8466666667,
+      "accum_pixels": 48124
+    },
+    {
+      "id": 6606900,
+      "megabasin": 23,
+      "lat": 52.3833333333,
+      "lng": 1.2741666667,
+      "accum_pixels": 71248
+    },
+    {
+      "id": 6136520,
+      "megabasin": 23,
+      "lat": 48.9816666667,
+      "lng": 7.01,
+      "accum_pixels": 71519
+    },
+    {
+      "id": 6335675,
+      "megabasin": 23,
+      "lat": 48.9591666667,
+      "lng": 9.2608333333,
+      "accum_pixels": 89265
+    },
+    {
+      "id": 6935540,
+      "megabasin": 23,
+      "lat": 46.9741666667,
+      "lng": 9.6125,
+      "accum_pixels": 105078
+    },
+    {
+      "id": 6220162,
+      "megabasin": 23,
+      "lat": 50.7616666667,
+      "lng": 3.8675,
+      "accum_pixels": 146057
+    },
+    {
+      "id": 6607150,
+      "megabasin": 23,
+      "lat": 50.9958333333,
+      "lng": -3.985,
+      "accum_pixels": 153318
+    },
+    {
+      "id": 6118230,
+      "megabasin": 23,
+      "lat": 49.8641666667,
+      "lng": 1.185,
+      "accum_pixels": 55041
+    },
+    {
+      "id": 6607500,
+      "megabasin": 23,
+      "lat": 50.7641666667,
+      "lng": -1.8416666667,
+      "accum_pixels": 197230
+    },
+    {
+      "id": 6337504,
+      "megabasin": 23,
+      "lat": 51.1558333333,
+      "lng": 8.8991666667,
+      "accum_pixels": 222590
+    },
+    {
+      "id": 6503501,
+      "megabasin": 23,
+      "lat": 52.1483333333,
+      "lng": -8.5183333333,
+      "accum_pixels": 236511
+    },
+    {
+      "id": 6335681,
+      "megabasin": 23,
+      "lat": 49.2683333333,
+      "lng": 9.2191666667,
+      "accum_pixels": 324422
+    },
+    {
+      "id": 6338161,
+      "megabasin": 23,
+      "lat": 52.6825,
+      "lng": 7.6025,
+      "accum_pixels": 430053
+    },
+    {
+      "id": 6140300,
+      "megabasin": 23,
+      "lat": 49.3166666667,
+      "lng": 14.1433333333,
+      "accum_pixels": 507743
+    },
+    {
+      "id": 6335030,
+      "megabasin": 23,
+      "lat": 51.4,
+      "lng": 7.1616666667,
+      "accum_pixels": 764918
+    },
+    {
+      "id": 6118800,
+      "megabasin": 23,
+      "lat": 50.1,
+      "lng": 1.83,
+      "accum_pixels": 1022527
+    },
+    {
+      "id": 6337510,
+      "megabasin": 23,
+      "lat": 52.6825,
+      "lng": 9.6025,
+      "accum_pixels": 1230748
+    },
+    {
+      "id": 6140250,
+      "megabasin": 23,
+      "lat": 49.9591666667,
+      "lng": 14.0883333333,
+      "accum_pixels": 1488300
+    },
+    {
+      "id": 6221102,
+      "megabasin": 23,
+      "lat": 50.0916666667,
+      "lng": 4.8066666667,
+      "accum_pixels": 1812535
+    },
+    {
+      "id": 6337100,
+      "megabasin": 23,
+      "lat": 52.1766666667,
+      "lng": 8.8633333333,
+      "accum_pixels": 3259061
+    },
+    {
+      "id": 6421501,
+      "megabasin": 23,
+      "lat": 51.8175,
+      "lng": 5.5433333333,
+      "accum_pixels": 5243399
+    },
+    {
+      "id": 6335400,
+      "megabasin": 23,
+      "lat": 47.5616666667,
+      "lng": 7.7991666667,
+      "accum_pixels": 5867962
+    },
+    {
+      "id": 6140401,
+      "megabasin": 23,
+      "lat": 50.6541666667,
+      "lng": 14.0441666667,
+      "accum_pixels": 8726027
+    },
+    {
+      "id": 6340190,
+      "megabasin": 23,
+      "lat": 51.5591666667,
+      "lng": 13.0108333333,
+      "accum_pixels": 9998202
+    },
+    {
+      "id": 6335180,
+      "megabasin": 23,
+      "lat": 49.6408333333,
+      "lng": 8.3758333333,
+      "accum_pixels": 11935592
+    },
+    {
+      "id": 6340170,
+      "megabasin": 23,
+      "lat": 51.86,
+      "lng": 12.0616666667,
+      "accum_pixels": 12514071
+    },
+    {
+      "id": 6340160,
+      "megabasin": 23,
+      "lat": 52.545,
+      "lng": 11.9825,
+      "accum_pixels": 17853853
+    },
+    {
+      "id": 6335070,
+      "megabasin": 23,
+      "lat": 50.4441666667,
+      "lng": 7.3933333333,
+      "accum_pixels": 24640880
+    },
+    {
+      "id": 6401310,
+      "megabasin": 27,
+      "lat": 65.5891666667,
+      "lng": -23.1275,
+      "accum_pixels": 27866
+    },
+    {
+      "id": 6401160,
+      "megabasin": 27,
+      "lat": 64.7525,
+      "lng": -14.4858333333,
+      "accum_pixels": 28902
+    },
+    {
+      "id": 6401300,
+      "megabasin": 27,
+      "lat": 66.07,
+      "lng": -21.7516666667,
+      "accum_pixels": 58942
+    },
+    {
+      "id": 6401500,
+      "megabasin": 27,
+      "lat": 63.9508333333,
+      "lng": -17.6375,
+      "accum_pixels": 171354
+    },
+    {
+      "id": 6401460,
+      "megabasin": 27,
+      "lat": 66.1983333333,
+      "lng": -15.5958333333,
+      "accum_pixels": 75874
+    },
+    {
+      "id": 6401601,
+      "megabasin": 27,
+      "lat": 65.495,
+      "lng": -19.3833333333,
+      "accum_pixels": 107825
+    },
+    {
+      "id": 6401140,
+      "megabasin": 27,
+      "lat": 63.7975,
+      "lng": -20.1125,
+      "accum_pixels": 134052
+    },
+    {
+      "id": 6401250,
+      "megabasin": 27,
+      "lat": 65.3016666667,
+      "lng": -20.1066666667,
+      "accum_pixels": 128279
+    },
+    {
+      "id": 6401070,
+      "megabasin": 27,
+      "lat": 64.71,
+      "lng": -21.6008333333,
+      "accum_pixels": 134347
+    },
+    {
+      "id": 6401440,
+      "megabasin": 27,
+      "lat": 63.7808333333,
+      "lng": -19.4158333333,
+      "accum_pixels": 150831
+    },
+    {
+      "id": 6401150,
+      "megabasin": 27,
+      "lat": 63.8633333333,
+      "lng": -20.34,
+      "accum_pixels": 148557
+    },
+    {
+      "id": 6401111,
+      "megabasin": 27,
+      "lat": 64.16,
+      "lng": -20.5591666667,
+      "accum_pixels": 187680
+    },
+    {
+      "id": 6401200,
+      "megabasin": 27,
+      "lat": 65.33,
+      "lng": -19.085,
+      "accum_pixels": 239637
+    },
+    {
+      "id": 6401400,
+      "megabasin": 27,
+      "lat": 65.8508333333,
+      "lng": -17.8975,
+      "accum_pixels": 313536
+    },
+    {
+      "id": 6401080,
+      "megabasin": 27,
+      "lat": 64.6925,
+      "lng": -21.4116666667,
+      "accum_pixels": 466753
+    },
+    {
+      "id": 6401240,
+      "megabasin": 27,
+      "lat": 65.4816666667,
+      "lng": -20.0516666667,
+      "accum_pixels": 24111
+    },
+    {
+      "id": 6401703,
+      "megabasin": 27,
+      "lat": 65.0608333333,
+      "lng": -16.2116666667,
+      "accum_pixels": 481111
+    },
+    {
+      "id": 6401610,
+      "megabasin": 27,
+      "lat": 65.3708333333,
+      "lng": -17.3483333333,
+      "accum_pixels": 525128
+    },
+    {
+      "id": 6401800,
+      "megabasin": 27,
+      "lat": 65.5025,
+      "lng": -14.3616666667,
+      "accum_pixels": 774883
+    },
+    {
+      "id": 6401702,
+      "megabasin": 27,
+      "lat": 65.6233333333,
+      "lng": -16.1891666667,
+      "accum_pixels": 1468586
+    },
+    {
+      "id": 6401090,
+      "megabasin": 27,
+      "lat": 63.9383333333,
+      "lng": -21.0058333333,
+      "accum_pixels": 1541281
+    },
+    {
+      "id": 6401120,
+      "megabasin": 27,
+      "lat": 63.9341666667,
+      "lng": -20.63,
+      "accum_pixels": 1948468
+    },
+    {
+      "id": 3649511,
+      "megabasin": 62,
+      "lat": -15.9225,
+      "lng": -50.1716666667,
+      "accum_pixels": 27777
+    },
+    {
+      "id": 3627360,
+      "megabasin": 62,
+      "lat": -9.8866666667,
+      "lng": -62.985,
+      "accum_pixels": 117898
+    },
+    {
+      "id": 3618121,
+      "megabasin": 62,
+      "lat": 0.2491666667,
+      "lng": -69.7858333333,
+      "accum_pixels": 230310
+    },
+    {
+      "id": 3624320,
+      "megabasin": 62,
+      "lat": -7.9508333333,
+      "lng": -71.4816666667,
+      "accum_pixels": 245323
+    },
+    {
+      "id": 3627451,
+      "megabasin": 62,
+      "lat": -11.7508333333,
+      "lng": -60.8675,
+      "accum_pixels": 519068
+    },
+    {
+      "id": 3617800,
+      "megabasin": 62,
+      "lat": -15.2158333333,
+      "lng": -59.3291666667,
+      "accum_pixels": 289420
+    },
+    {
+      "id": 3649630,
+      "megabasin": 62,
+      "lat": -12.8841666667,
+      "lng": -50.8308333333,
+      "accum_pixels": 1305623
+    },
+    {
+      "id": 3618731,
+      "megabasin": 62,
+      "lat": 2.7308333333,
+      "lng": -62.0175,
+      "accum_pixels": 1127362
+    },
+    {
+      "id": 3649012,
+      "megabasin": 62,
+      "lat": -15.275,
+      "lng": -49.5533333333,
+      "accum_pixels": 1287587
+    },
+    {
+      "id": 3618730,
+      "megabasin": 62,
+      "lat": 2.8708333333,
+      "lng": -61.44,
+      "accum_pixels": 1459161
+    },
+    {
+      "id": 3649321,
+      "megabasin": 62,
+      "lat": -9.9625,
+      "lng": -47.6733333333,
+      "accum_pixels": 2145529
+    },
+    {
+      "id": 3627550,
+      "megabasin": 62,
+      "lat": -9.815,
+      "lng": -60.6925,
+      "accum_pixels": 2901744
+    },
+    {
+      "id": 3624200,
+      "megabasin": 62,
+      "lat": -4.2225,
+      "lng": -67.8925,
+      "accum_pixels": 4162244
+    },
+    {
+      "id": 3630200,
+      "megabasin": 62,
+      "lat": -6.7433333333,
+      "lng": -51.7708333333,
+      "accum_pixels": 5010808
+    },
+    {
+      "id": 3627551,
+      "megabasin": 62,
+      "lat": -7.5941666667,
+      "lng": -60.7091666667,
+      "accum_pixels": 7049748
+    },
+    {
+      "id": 3630150,
+      "megabasin": 62,
+      "lat": -5.6966666667,
+      "lng": -54.2425,
+      "accum_pixels": 6933726
+    },
+    {
+      "id": 3649409,
+      "megabasin": 62,
+      "lat": -11.6191666667,
+      "lng": -50.6608333333,
+      "accum_pixels": 23463214
+    },
+    {
+      "id": 3618052,
+      "megabasin": 62,
+      "lat": -0.195,
+      "lng": -66.8008333333,
+      "accum_pixels": 22659258
+    },
+    {
+      "id": 3649905,
+      "megabasin": 62,
+      "lat": -8.3908333333,
+      "lng": -48.1108333333,
+      "accum_pixels": 28986160
+    },
+    {
+      "id": 3649416,
+      "megabasin": 62,
+      "lat": -8.2691666667,
+      "lng": -49.2541666667,
+      "accum_pixels": 39083472
+    },
+    {
+      "id": 3629180,
+      "megabasin": 62,
+      "lat": -7.3358333333,
+      "lng": -58.1508333333,
+      "accum_pixels": 39731019
+    },
+    {
+      "id": 3630050,
+      "megabasin": 62,
+      "lat": -3.2183333333,
+      "lng": -52.1641666667,
+      "accum_pixels": 53097917
+    },
+    {
+      "id": 3627110,
+      "megabasin": 62,
+      "lat": -10.7941666667,
+      "lng": -65.3491666667,
+      "accum_pixels": 73988092
+    },
+    {
+      "id": 3649950,
+      "megabasin": 62,
+      "lat": -3.7591666667,
+      "lng": -49.6575,
+      "accum_pixels": 90638858
+    },
+    {
+      "id": 3627035,
+      "megabasin": 62,
+      "lat": -7.5016666667,
+      "lng": -63.0158333333,
+      "accum_pixels": 131377117
+    },
+    {
+      "id": 3625000,
+      "megabasin": 62,
+      "lat": -4.0541666667,
+      "lng": -63.0316666667,
+      "accum_pixels": 209052766
+    },
+    {
+      "id": 3621000,
+      "megabasin": 62,
+      "lat": -3.3258333333,
+      "lng": -60.6091666667,
+      "accum_pixels": 259545106
+    },
+    {
+      "id": 3618001,
+      "megabasin": 62,
+      "lat": -3.1116666667,
+      "lng": -59.8816666667,
+      "accum_pixels": 343211317
+    },
+    {
+      "id": 3629001,
+      "megabasin": 62,
+      "lat": -1.9275,
+      "lng": -55.5175,
+      "accum_pixels": 552745764
+    },
+    {
+      "id": 9,
+      "megabasin": 62,
+      "lat": -0.4366666667,
+      "lng": -50.7383333333,
+      "accum_pixels": 698585488
+    }
+  ],
+  "data_files": [
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem\\flowdir23.tif",
+      "bytes": 133151847,
+      "modified": "2023-11-20T13:32:38.528353+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem\\flowdir27.tif",
+      "bytes": 8363455,
+      "modified": "2023-11-20T13:40:08.771200+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem\\flowdir62.tif",
+      "bytes": 396694299,
+      "modified": "2023-11-20T14:37:44.609824+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\delineator\\src\\delineator\\data\\megabasins.db",
+      "bytes": 52879360,
+      "modified": "2026-11-24T17:23:04.475790+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum23.tif",
+      "bytes": 361440237,
+      "modified": "2022-07-12T12:05:08+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum27.tif",
+      "bytes": 30131130,
+      "modified": "2022-07-12T12:13:46+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum62.tif",
+      "bytes": 969773232,
+      "modified": "2022-07-12T13:28:38+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins23.db",
+      "bytes": 364433408,
+      "modified": "2026-11-26T19:15:30.706593+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins27.db",
+      "bytes": 36405248,
+      "modified": "2026-11-26T19:14:33.128795+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins62.db",
+      "bytes": 1385140224,
+      "modified": "2026-11-26T19:17:07.195095+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir23.tif",
+      "bytes": 134428240,
+      "modified": "2022-06-06T09:20:03.406591+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir27.tif",
+      "bytes": 8552403,
+      "modified": "2022-06-06T09:23:21.398318+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir62.tif",
+      "bytes": 398814564,
+      "modified": "2022-06-06T07:28:54.142071+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers23.db",
+      "bytes": 78290944,
+      "modified": "2026-07-04T16:48:04.852065+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers27.db",
+      "bytes": 12398592,
+      "modified": "2026-07-04T16:48:10.459444+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers62.db",
+      "bytes": 279019520,
+      "modified": "2026-07-04T16:49:15.075826+00:00"
+    }
+  ],
+  "repetitions": {
+    "warm": {
+      "delineator": 20,
+      "pysheds": 5,
+      "taudem": 5
+    },
+    "cold": {
+      "delineator": 10,
+      "pysheds": 3,
+      "taudem": 3
+    }
+  },
+  "raster_cells": {
+    "23": 1512000000,
+    "27": 432000000,
+    "62": 1764000000
+  },
+  "memory_estimate_gb": {
+    "pysheds": {
+      "23": 20.41831612586975,
+      "27": 5.833804607391357,
+      "62": 23.82136881351471
+    },
+    "taudem": {
+      "23": 13.095885515213014,
+      "27": 3.741681575775147,
+      "62": 15.27853310108185
+    }
+  },
+  "purge_calibration": {
+    "file": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins62.db",
+    "warm_us": 3.838671858602538,
+    "cold_us": 186.96328123724015,
+    "threshold_us": 26.789749649397354,
+    "ratio": 48.705200164023346
+  },
+  "elapsed_s": 52285.203313699996
+}
