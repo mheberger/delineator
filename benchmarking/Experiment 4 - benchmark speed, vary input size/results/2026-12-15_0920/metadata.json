@@ -1,0 +1,1773 @@
+{
+  "collected_utc": "2026-12-15T17:20:28.134950+00:00",
+  "os": "Windows-11-10.0.26300-SP0",
+  "python": "3.14.4 (tags/v3.14.4:23116f9, Apr  7 2026, 14:10:54) [MSC v.1944 64 bit (AMD64)]",
+  "python_executable": "C:\\Users\\mheberger\\Documents\\delineator\\.venv\\Scripts\\python.exe",
+  "cpu": {
+    "logical_processors": 8,
+    "name": "Intel(R) Core(TM) i7-10610U CPU @ 1.80GHz",
+    "physical_cores": 4,
+    "max_clock_mhz": 2304
+  },
+  "memory_mb": {
+    "total_mb": 32368.484375,
+    "available_mb": 26352.9375
+  },
+  "on_ac_power": true,
+  "power_scheme": {
+    "plan": "Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)",
+    "ActiveOverlayAcPowerScheme": "Best performance",
+    "ActiveOverlayDcPowerScheme": "Balanced"
+  },
+  "storage": {
+    "C:": {
+      "Drive": "C",
+      "FileSystem": "NTFS",
+      "Disk": "Micron 2300 NVMe 1024GB",
+      "MediaType": "SSD",
+      "BusType": "NVMe",
+      "SizeGB": 954
+    }
+  },
+  "antivirus": {
+    "antivirus_products": [
+      "Windows Defender"
+    ],
+    "running_as_admin": false,
+    "AMRunningMode": "Normal",
+    "RealTimeProtectionEnabled": true,
+    "OnAccessProtectionEnabled": true,
+    "AMProductVersion": "4.18.26110.10",
+    "exclusions_readable": false,
+    "data_folders_excluded": {
+      "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4": null,
+      "C:\\Users\\mheberger\\Documents\\delineator\\benchmarking\\Experiment 4 - benchmark speed, vary input size\\_scratch": null,
+      "C:\\Users\\mheberger\\Documents\\delineator\\src\\delineator\\data": null,
+      "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data": null
+    }
+  },
+  "packages": {
+    "delineator": "3.0.0",
+    "pysheds": "0.5",
+    "numpy": "2.5.5",
+    "numba": "0.68.1",
+    "shapely": "2.2.0",
+    "geopandas": "1.2.0",
+    "pyogrio": "0.13.0",
+    "rasterio": "1.5.2",
+    "pyproj": "3.8.0",
+    "pandas": "3.1.1",
+    "scipy": "1.18.1",
+    "pyshp": "3.1.9",
+    "GDAL": "3.12.2"
+  },
+  "taudem": {
+    "gagewatershed": "C:\\Program Files\\TauDEM\\TauDEM5Exe\\GageWatershed.EXE",
+    "version": {
+      "FileVersion": null,
+      "ProductVersion": null,
+      "ProductName": null
+    }
+  },
+  "mpi": {
+    "mpiexec": "C:\\Program Files\\Microsoft MPI\\Bin\\mpiexec.EXE",
+    "version": {
+      "FileVersion": "10.1.12498.52",
+      "ProductVersion": "10.1.12498.52",
+      "ProductName": "Microsoft\u00a9 CoReXT"
+    }
+  },
+  "delineator_repo": {
+    "commit": "76bceef944c5b9dc15d7327e0d0381acad5e5c82",
+    "describe": "v2.2.6-73-g76bceef-dirty",
+    "dirty_files": ""
+  },
+  "arguments": {
+    "config": "bench_config.json",
+    "outlets": "expt4_outlets_prepared.csv",
+    "tools": [
+      "delineator",
+      "pysheds",
+      "taudem"
+    ],
+    "scenarios": [
+      "warm",
+      "cold"
+    ],
+    "ids": null,
+    "warm_rounds": null,
+    "cold_reps": null,
+    "seed": 2026,
+    "heat_soak": 120,
+    "block_timeout": 7200,
+    "cold_timeout": 3600,
+    "quick": false,
+    "label": ""
+  },
+  "config": {
+    "delineator_data_dir": "C:/Users/mheberger/Documents/watershed_app/static/data",
+    "pysheds_fdir": "C:/Users/mheberger/Documents/watershed_app/static/data/flowdir{mb}.tif",
+    "taudem_fdir": "C:/Data/GIS/MERITHydro/fdir_taudem_v4/flowdir{mb}.tif",
+    "taudem_processes": 4,
+    "mpiexec": "mpiexec",
+    "gagewatershed": "GageWatershed",
+    "scratch_dir": "C:\\Users\\mheberger\\Documents\\delineator\\benchmarking\\Experiment 4 - benchmark speed, vary input size\\_scratch",
+    "warm_rounds": {
+      "delineator": 10,
+      "pysheds": 5,
+      "taudem": 3
+    },
+    "cold_reps": {
+      "delineator": 6,
+      "pysheds": 3,
+      "taudem": 3
+    }
+  },
+  "outlets": [
+    {
+      "id": 811,
+      "megabasin": 11,
+      "lat": -7.8541666667,
+      "lng": 37.4525,
+      "accum_pixels": 10012260
+    },
+    {
+      "id": 812,
+      "megabasin": 12,
+      "lat": -23.4975,
+      "lng": 27.2266666667,
+      "accum_pixels": 10011259
+    },
+    {
+      "id": 813,
+      "megabasin": 13,
+      "lat": 1.6825,
+      "lng": 26.7258333333,
+      "accum_pixels": 10006805
+    },
+    {
+      "id": 814,
+      "megabasin": 14,
+      "lat": 10.9925,
+      "lng": -2.835,
+      "accum_pixels": 10009646
+    },
+    {
+      "id": 815,
+      "megabasin": 15,
+      "lat": 33.3216666667,
+      "lng": 6.07,
+      "accum_pixels": 10001846
+    },
+    {
+      "id": 816,
+      "megabasin": 16,
+      "lat": 17.0333333333,
+      "lng": 18.6733333333,
+      "accum_pixels": 10024922
+    },
+    {
+      "id": 817,
+      "megabasin": 17,
+      "lat": 10.0191666667,
+      "lng": 37.4791666667,
+      "accum_pixels": 10030770
+    },
+    {
+      "id": 821,
+      "megabasin": 21,
+      "lat": 45.0483333333,
+      "lng": 10.6725,
+      "accum_pixels": 10291282
+    },
+    {
+      "id": 822,
+      "megabasin": 22,
+      "lat": 41.1133333333,
+      "lng": 34.64,
+      "accum_pixels": 10001155
+    },
+    {
+      "id": 823,
+      "megabasin": 23,
+      "lat": 37.2391666667,
+      "lng": -7.42,
+      "accum_pixels": 10000232
+    },
+    {
+      "id": 824,
+      "megabasin": 24,
+      "lat": 52.7266666667,
+      "lng": 15.2333333333,
+      "accum_pixels": 10020031
+    },
+    {
+      "id": 825,
+      "megabasin": 25,
+      "lat": 59.4425,
+      "lng": 11.2091666667,
+      "accum_pixels": 10034822
+    },
+    {
+      "id": 826,
+      "megabasin": 26,
+      "lat": 60.3833333333,
+      "lng": 44.1583333333,
+      "accum_pixels": 10003571
+    },
+    {
+      "id": 828,
+      "megabasin": 28,
+      "lat": 56.9433333333,
+      "lng": 37.4866666667,
+      "accum_pixels": 10000011
+    },
+    {
+      "id": 829,
+      "megabasin": 29,
+      "lat": 25.9091666667,
+      "lng": 43.3933333333,
+      "accum_pixels": 10053366
+    },
+    {
+      "id": 831,
+      "megabasin": 31,
+      "lat": 59.6133333333,
+      "lng": 62.5133333333,
+      "accum_pixels": 10000348
+    },
+    {
+      "id": 832,
+      "megabasin": 32,
+      "lat": 54.0658333333,
+      "lng": 108.6166666667,
+      "accum_pixels": 10038530
+    },
+    {
+      "id": 833,
+      "megabasin": 33,
+      "lat": 68.2983333333,
+      "lng": 110.7891666667,
+      "accum_pixels": 10000125
+    },
+    {
+      "id": 834,
+      "megabasin": 34,
+      "lat": 59.505,
+      "lng": 135.6675,
+      "accum_pixels": 10000739
+    },
+    {
+      "id": 835,
+      "megabasin": 35,
+      "lat": 65.3641666667,
+      "lng": 151.0533333333,
+      "accum_pixels": 10011730
+    },
+    {
+      "id": 836,
+      "megabasin": 36,
+      "lat": 48.2208333333,
+      "lng": 91.9308333333,
+      "accum_pixels": 10032037
+    },
+    {
+      "id": 842,
+      "megabasin": 42,
+      "lat": 43.7758333333,
+      "lng": 123.0133333333,
+      "accum_pixels": 10010460
+    },
+    {
+      "id": 843,
+      "megabasin": 43,
+      "lat": 29.2641666667,
+      "lng": 103.18,
+      "accum_pixels": 10001127
+    },
+    {
+      "id": 844,
+      "megabasin": 44,
+      "lat": 12.0783333333,
+      "lng": 104.7775,
+      "accum_pixels": 10000365
+    },
+    {
+      "id": 845,
+      "megabasin": 45,
+      "lat": 22.0791666667,
+      "lng": 74.7875,
+      "accum_pixels": 10162281
+    },
+    {
+      "id": 846,
+      "megabasin": 46,
+      "lat": 43.8225,
+      "lng": 80.5208333333,
+      "accum_pixels": 10025240
+    },
+    {
+      "id": 847,
+      "megabasin": 47,
+      "lat": 45.72,
+      "lng": 85.7458333333,
+      "accum_pixels": 10326022
+    },
+    {
+      "id": 848,
+      "megabasin": 48,
+      "lat": 40.515,
+      "lng": 94.6266666667,
+      "accum_pixels": 10021944
+    },
+    {
+      "id": 856,
+      "megabasin": 56,
+      "lat": -18.5533333333,
+      "lng": 132.8425,
+      "accum_pixels": 10011238
+    },
+    {
+      "id": 861,
+      "megabasin": 61,
+      "lat": 7.5566666667,
+      "lng": -62.8933333333,
+      "accum_pixels": 10026326
+    },
+    {
+      "id": 862,
+      "megabasin": 62,
+      "lat": -5.405,
+      "lng": -75.8125,
+      "accum_pixels": 10004769
+    },
+    {
+      "id": 863,
+      "megabasin": 63,
+      "lat": -6.7208333333,
+      "lng": -43.6291666667,
+      "accum_pixels": 10002671
+    },
+    {
+      "id": 864,
+      "megabasin": 64,
+      "lat": -32.8125,
+      "lng": -61.0775,
+      "accum_pixels": 10000003
+    },
+    {
+      "id": 865,
+      "megabasin": 65,
+      "lat": -35.8183333333,
+      "lng": -62.4491666667,
+      "accum_pixels": 10102301
+    },
+    {
+      "id": 866,
+      "megabasin": 66,
+      "lat": -17.5991666667,
+      "lng": -67.5266666667,
+      "accum_pixels": 10403534
+    },
+    {
+      "id": 871,
+      "megabasin": 71,
+      "lat": 51.6616666667,
+      "lng": -99.7558333333,
+      "accum_pixels": 10001475
+    },
+    {
+      "id": 872,
+      "megabasin": 72,
+      "lat": 45.2433333333,
+      "lng": -82.1816666667,
+      "accum_pixels": 10000120
+    },
+    {
+      "id": 873,
+      "megabasin": 73,
+      "lat": 40.125,
+      "lng": -76.7225,
+      "accum_pixels": 10016557
+    },
+    {
+      "id": 874,
+      "megabasin": 74,
+      "lat": 39.98,
+      "lng": -80.7375,
+      "accum_pixels": 10000016
+    },
+    {
+      "id": 875,
+      "megabasin": 75,
+      "lat": 31.0283333333,
+      "lng": -96.7783333333,
+      "accum_pixels": 10054707
+    },
+    {
+      "id": 877,
+      "megabasin": 77,
+      "lat": 18.5266666667,
+      "lng": -101.0341666667,
+      "accum_pixels": 10009969
+    },
+    {
+      "id": 878,
+      "megabasin": 78,
+      "lat": 48.2358333333,
+      "lng": -116.3508333333,
+      "accum_pixels": 10000067
+    },
+    {
+      "id": 881,
+      "megabasin": 81,
+      "lat": 62.8325,
+      "lng": -140.1266666667,
+      "accum_pixels": 10007911
+    },
+    {
+      "id": 882,
+      "megabasin": 82,
+      "lat": 54.8558333333,
+      "lng": -114.215,
+      "accum_pixels": 10002939
+    },
+    {
+      "id": 883,
+      "megabasin": 83,
+      "lat": 62.4125,
+      "lng": -98.26,
+      "accum_pixels": 10006382
+    },
+    {
+      "id": 885,
+      "megabasin": 85,
+      "lat": 66.45,
+      "lng": -70.9366666667,
+      "accum_pixels": 13887328
+    }
+  ],
+  "data_files": [
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir11.tif",
+      "bytes": 116857295,
+      "modified": "2026-12-15T02:19:49.835414+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir12.tif",
+      "bytes": 179563421,
+      "modified": "2026-12-15T02:20:24.942568+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir13.tif",
+      "bytes": 179449599,
+      "modified": "2026-12-15T02:21:10.912671+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir14.tif",
+      "bytes": 158916168,
+      "modified": "2026-12-15T02:21:53.265225+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir15.tif",
+      "bytes": 298202210,
+      "modified": "2026-12-15T02:22:54.905902+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir16.tif",
+      "bytes": 102980673,
+      "modified": "2026-12-15T02:23:31.512069+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir17.tif",
+      "bytes": 125603421,
+      "modified": "2026-12-15T02:24:01.982728+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir21.tif",
+      "bytes": 54295353,
+      "modified": "2026-12-15T02:24:43.790982+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir22.tif",
+      "bytes": 123807806,
+      "modified": "2026-12-15T02:25:25.100646+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir23.tif",
+      "bytes": 79095092,
+      "modified": "2026-12-15T02:25:58.332655+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir24.tif",
+      "bytes": 122143931,
+      "modified": "2026-12-15T02:26:31.952820+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir25.tif",
+      "bytes": 48784341,
+      "modified": "2026-12-15T02:27:09.207351+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir26.tif",
+      "bytes": 89929405,
+      "modified": "2026-12-15T02:27:54.659636+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir28.tif",
+      "bytes": 187843446,
+      "modified": "2026-12-15T02:28:52.672310+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir29.tif",
+      "bytes": 230065558,
+      "modified": "2026-12-15T02:29:51.220815+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir31.tif",
+      "bytes": 256073674,
+      "modified": "2026-12-15T02:30:44.344451+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir32.tif",
+      "bytes": 140482264,
+      "modified": "2026-12-15T02:31:30.431678+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir33.tif",
+      "bytes": 110457104,
+      "modified": "2026-12-15T02:32:12.159155+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir34.tif",
+      "bytes": 135654971,
+      "modified": "2026-12-15T02:32:49.319954+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir35.tif",
+      "bytes": 165823259,
+      "modified": "2026-12-15T02:33:34.405802+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir36.tif",
+      "bytes": 12423228,
+      "modified": "2026-12-15T02:33:50.546853+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir42.tif",
+      "bytes": 135986411,
+      "modified": "2026-12-15T02:34:54.901800+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir43.tif",
+      "bytes": 176762448,
+      "modified": "2026-12-15T02:35:35.813766+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir44.tif",
+      "bytes": 84671715,
+      "modified": "2026-12-15T02:36:05.156565+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir45.tif",
+      "bytes": 186279729,
+      "modified": "2026-12-15T02:36:45.498516+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir46.tif",
+      "bytes": 110000819,
+      "modified": "2026-12-15T02:37:19.185645+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir47.tif",
+      "bytes": 65805332,
+      "modified": "2026-12-15T02:37:42.427125+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir48.tif",
+      "bytes": 65916962,
+      "modified": "2026-12-15T02:38:02.539080+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir56.tif",
+      "bytes": 329263348,
+      "modified": "2026-12-15T02:41:39.144238+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir61.tif",
+      "bytes": 81182700,
+      "modified": "2026-12-15T02:42:29.716432+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir62.tif",
+      "bytes": 265899643,
+      "modified": "2026-12-15T02:43:21.807915+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir63.tif",
+      "bytes": 76464220,
+      "modified": "2026-12-15T02:43:51.921656+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir64.tif",
+      "bytes": 145633487,
+      "modified": "2026-12-15T02:44:24.984814+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir65.tif",
+      "bytes": 68638124,
+      "modified": "2026-12-15T02:44:52.609042+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir66.tif",
+      "bytes": 41173609,
+      "modified": "2026-12-15T02:45:27.051518+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir71.tif",
+      "bytes": 135715473,
+      "modified": "2026-12-15T02:46:33.610275+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir72.tif",
+      "bytes": 150713032,
+      "modified": "2026-12-15T02:47:17.753953+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir73.tif",
+      "bytes": 51473190,
+      "modified": "2026-12-15T02:47:47.189487+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir74.tif",
+      "bytes": 160900872,
+      "modified": "2026-12-15T02:48:31.836450+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir75.tif",
+      "bytes": 91572279,
+      "modified": "2026-12-15T02:49:14.780836+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir77.tif",
+      "bytes": 100732680,
+      "modified": "2026-12-15T02:50:24.963423+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir78.tif",
+      "bytes": 59844868,
+      "modified": "2026-12-15T02:51:03.139882+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir81.tif",
+      "bytes": 109314592,
+      "modified": "2026-12-15T02:51:47.780381+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir82.tif",
+      "bytes": 128417427,
+      "modified": "2026-12-15T02:52:34.406354+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir83.tif",
+      "bytes": 91644503,
+      "modified": "2026-12-15T02:53:13.841448+00:00"
+    },
+    {
+      "path": "C:\\Data\\GIS\\MERITHydro\\fdir_taudem_v4\\flowdir85.tif",
+      "bytes": 44826010,
+      "modified": "2026-12-15T02:53:52.723711+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\delineator\\src\\delineator\\data\\megabasins.db",
+      "bytes": 68722688,
+      "modified": "2026-12-03T15:09:28.389276+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum11.tif",
+      "bytes": 248080758,
+      "modified": "2026-12-01T02:47:47.246252+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum12.tif",
+      "bytes": 376625271,
+      "modified": "2026-12-01T02:56:21.876369+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum13.tif",
+      "bytes": 357845945,
+      "modified": "2026-12-01T02:47:14.088109+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum14.tif",
+      "bytes": 302759750,
+      "modified": "2026-12-01T02:46:23.460313+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum15.tif",
+      "bytes": 548158792,
+      "modified": "2026-12-01T03:11:06.236369+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum16.tif",
+      "bytes": 184679775,
+      "modified": "2026-12-01T03:16:03.728867+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum17.tif",
+      "bytes": 242797881,
+      "modified": "2026-12-01T02:45:35.114017+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum21.tif",
+      "bytes": 128527541,
+      "modified": "2026-12-01T02:55:04.584959+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum22.tif",
+      "bytes": 272516385,
+      "modified": "2026-12-01T02:52:47.300012+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum23.tif",
+      "bytes": 174775396,
+      "modified": "2026-12-01T02:58:14.566132+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum24.tif",
+      "bytes": 260996805,
+      "modified": "2026-12-01T03:01:49.480395+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum25.tif",
+      "bytes": 138495221,
+      "modified": "2026-12-01T03:21:59.809443+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum26.tif",
+      "bytes": 204964731,
+      "modified": "2026-12-01T03:04:12.665782+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum28.tif",
+      "bytes": 409115588,
+      "modified": "2026-12-01T02:56:36.323221+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum29.tif",
+      "bytes": 472701664,
+      "modified": "2026-12-01T03:34:05.520041+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum31.tif",
+      "bytes": 514440250,
+      "modified": "2026-12-01T03:12:39.000693+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum32.tif",
+      "bytes": 401499871,
+      "modified": "2026-12-01T03:12:31.124617+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum33.tif",
+      "bytes": 311205562,
+      "modified": "2026-12-01T03:18:34.670513+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum34.tif",
+      "bytes": 410677878,
+      "modified": "2026-12-01T03:42:16.873283+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum35.tif",
+      "bytes": 503121841,
+      "modified": "2026-12-01T03:06:16.470356+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum36.tif",
+      "bytes": 37196995,
+      "modified": "2026-12-01T03:07:20.068327+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum42.tif",
+      "bytes": 344272542,
+      "modified": "2026-12-01T03:26:12.647424+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum43.tif",
+      "bytes": 380680577,
+      "modified": "2026-12-01T03:16:31.002477+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum44.tif",
+      "bytes": 173612656,
+      "modified": "2026-12-01T03:18:09.770718+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum45.tif",
+      "bytes": 385823797,
+      "modified": "2026-12-01T03:27:25.829986+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum46.tif",
+      "bytes": 237277171,
+      "modified": "2026-12-01T03:22:36.563090+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum47.tif",
+      "bytes": 154898928,
+      "modified": "2026-12-01T03:51:43.223906+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum48.tif",
+      "bytes": 157087401,
+      "modified": "2026-12-01T03:29:46.241488+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum56.tif",
+      "bytes": 627736768,
+      "modified": "2026-12-01T03:40:18.428059+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum61.tif",
+      "bytes": 151357309,
+      "modified": "2026-12-01T03:39:41.821554+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum62.tif",
+      "bytes": 494524634,
+      "modified": "2026-12-01T03:51:07.248170+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum63.tif",
+      "bytes": 157335388,
+      "modified": "2026-12-01T03:38:31.451581+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum64.tif",
+      "bytes": 296439854,
+      "modified": "2026-12-01T03:58:04.159129+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum65.tif",
+      "bytes": 151005027,
+      "modified": "2026-12-01T03:58:57.780284+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum66.tif",
+      "bytes": 106320840,
+      "modified": "2026-12-01T03:48:50.358149+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum71.tif",
+      "bytes": 268085099,
+      "modified": "2026-12-01T04:02:36.541266+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum72.tif",
+      "bytes": 339521952,
+      "modified": "2026-12-01T03:47:08.875965+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum73.tif",
+      "bytes": 95747541,
+      "modified": "2026-12-01T04:04:58.223630+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum74.tif",
+      "bytes": 317613188,
+      "modified": "2026-12-01T04:00:00.139929+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum75.tif",
+      "bytes": 184842978,
+      "modified": "2026-12-01T04:04:33.117932+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum77.tif",
+      "bytes": 231290967,
+      "modified": "2026-12-01T04:10:35.274837+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum78.tif",
+      "bytes": 168164905,
+      "modified": "2026-12-01T04:12:06.280663+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum81.tif",
+      "bytes": 320632718,
+      "modified": "2026-12-01T04:09:37.614471+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum82.tif",
+      "bytes": 321357633,
+      "modified": "2026-12-01T04:03:43.966041+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum83.tif",
+      "bytes": 206902016,
+      "modified": "2026-12-01T04:07:09.624120+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\accum85.tif",
+      "bytes": 119082747,
+      "modified": "2026-12-01T04:09:09.585220+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins11.db",
+      "bytes": 707121152,
+      "modified": "2026-12-03T18:38:59.069040+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins12.db",
+      "bytes": 1023438848,
+      "modified": "2026-12-03T18:38:59.476649+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins13.db",
+      "bytes": 983248896,
+      "modified": "2026-12-03T18:38:59.840289+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins14.db",
+      "bytes": 820785152,
+      "modified": "2026-12-03T18:39:00.124539+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins15.db",
+      "bytes": 1548791808,
+      "modified": "2026-12-03T18:39:01.701178+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins16.db",
+      "bytes": 546242560,
+      "modified": "2026-12-03T18:39:03.608266+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins17.db",
+      "bytes": 681783296,
+      "modified": "2026-12-03T18:39:04.222980+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins21.db",
+      "bytes": 286027776,
+      "modified": "2026-12-03T18:39:04.601996+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins22.db",
+      "bytes": 588525568,
+      "modified": "2026-12-03T18:39:04.948541+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins23.db",
+      "bytes": 375468032,
+      "modified": "2026-12-03T18:39:05.156573+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins24.db",
+      "bytes": 519847936,
+      "modified": "2026-12-01T01:32:15.534748+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins25.db",
+      "bytes": 191696896,
+      "modified": "2026-12-01T01:32:16.523288+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins26.db",
+      "bytes": 332201984,
+      "modified": "2026-12-01T01:32:17.136317+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins28.db",
+      "bytes": 964177920,
+      "modified": "2026-12-03T18:39:06.148026+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins29.db",
+      "bytes": 1339789312,
+      "modified": "2026-12-03T18:39:06.970207+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins31.db",
+      "bytes": 1023119360,
+      "modified": "2026-12-03T18:39:07.807500+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins32.db",
+      "bytes": 689958912,
+      "modified": "2026-12-03T18:39:08.246746+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins33.db",
+      "bytes": 389050368,
+      "modified": "2026-12-01T14:51:44.775476+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins34.db",
+      "bytes": 676384768,
+      "modified": "2026-12-03T18:39:08.626275+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins35.db",
+      "bytes": 829902848,
+      "modified": "2026-12-03T18:39:08.767495+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins36.db",
+      "bytes": 91017216,
+      "modified": "2026-12-03T18:39:08.894277+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins42.db",
+      "bytes": 717246464,
+      "modified": "2026-12-03T18:39:09.189386+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins43.db",
+      "bytes": 945303552,
+      "modified": "2026-12-03T18:39:09.550561+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins44.db",
+      "bytes": 453627904,
+      "modified": "2026-12-03T18:39:09.792652+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins45.db",
+      "bytes": 1002930176,
+      "modified": "2026-12-03T18:39:10.012798+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins46.db",
+      "bytes": 569995264,
+      "modified": "2026-12-03T18:39:10.514472+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins47.db",
+      "bytes": 394452992,
+      "modified": "2026-12-03T18:39:11.258360+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins48.db",
+      "bytes": 415076352,
+      "modified": "2026-12-03T18:39:11.932942+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins56.db",
+      "bytes": 1675575296,
+      "modified": "2026-12-03T18:39:13.371794+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins61.db",
+      "bytes": 428060672,
+      "modified": "2026-12-03T18:39:14.063286+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins62.db",
+      "bytes": 1386131456,
+      "modified": "2026-12-03T18:39:14.315951+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins63.db",
+      "bytes": 417275904,
+      "modified": "2026-12-01T01:32:29.975490+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins64.db",
+      "bytes": 774901760,
+      "modified": "2026-12-03T18:39:14.600982+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins65.db",
+      "bytes": 383102976,
+      "modified": "2026-12-03T18:39:15.168380+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins66.db",
+      "bytes": 243429376,
+      "modified": "2026-12-03T18:39:15.732189+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins71.db",
+      "bytes": 626671616,
+      "modified": "2026-12-03T18:39:16.273114+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins72.db",
+      "bytes": 781877248,
+      "modified": "2026-12-01T01:32:34.590762+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins73.db",
+      "bytes": 243974144,
+      "modified": "2026-12-01T01:32:35.539534+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins74.db",
+      "bytes": 755572736,
+      "modified": "2026-12-03T18:39:16.826914+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins75.db",
+      "bytes": 496558080,
+      "modified": "2026-12-03T18:39:17.115911+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins77.db",
+      "bytes": 577368064,
+      "modified": "2026-12-03T21:20:14.492285+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins78.db",
+      "bytes": 336998400,
+      "modified": "2026-12-03T18:39:17.918035+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins81.db",
+      "bytes": 506527744,
+      "modified": "2026-12-01T01:32:44.492110+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins82.db",
+      "bytes": 586907648,
+      "modified": "2026-12-01T01:32:45.060848+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins83.db",
+      "bytes": 349691904,
+      "modified": "2026-12-01T01:32:46.669389+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins85.db",
+      "bytes": 170135552,
+      "modified": "2026-12-01T01:32:49.200552+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir11.tif",
+      "bytes": 113451841,
+      "modified": "2026-12-01T02:47:47.250020+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir12.tif",
+      "bytes": 175790183,
+      "modified": "2026-12-01T02:56:21.895225+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir13.tif",
+      "bytes": 175468957,
+      "modified": "2026-12-01T02:47:14.098169+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir14.tif",
+      "bytes": 154819178,
+      "modified": "2026-12-01T02:46:23.466866+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir15.tif",
+      "bytes": 290367427,
+      "modified": "2026-12-01T03:11:06.254219+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir16.tif",
+      "bytes": 100286197,
+      "modified": "2026-12-01T03:16:03.742442+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir17.tif",
+      "bytes": 122347102,
+      "modified": "2026-12-01T02:45:35.118086+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir21.tif",
+      "bytes": 52306417,
+      "modified": "2026-12-01T02:55:04.622782+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir22.tif",
+      "bytes": 120746852,
+      "modified": "2026-12-01T02:52:47.309828+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir23.tif",
+      "bytes": 76884712,
+      "modified": "2026-12-01T02:58:14.576191+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir24.tif",
+      "bytes": 119244989,
+      "modified": "2026-12-01T03:01:49.496229+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir25.tif",
+      "bytes": 46956339,
+      "modified": "2026-12-01T03:21:59.827876+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir26.tif",
+      "bytes": 87348023,
+      "modified": "2026-12-01T03:04:12.671324+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir28.tif",
+      "bytes": 183237986,
+      "modified": "2026-12-01T02:56:36.330872+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir29.tif",
+      "bytes": 224689044,
+      "modified": "2026-12-01T03:34:05.542208+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir31.tif",
+      "bytes": 250154404,
+      "modified": "2026-12-01T03:12:39.004714+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir32.tif",
+      "bytes": 138503636,
+      "modified": "2026-12-01T03:12:31.130660+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir33.tif",
+      "bytes": 108348803,
+      "modified": "2026-12-01T03:18:34.676553+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir34.tif",
+      "bytes": 134119429,
+      "modified": "2026-12-01T03:42:16.885003+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir35.tif",
+      "bytes": 164026402,
+      "modified": "2026-12-01T03:06:16.503310+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir36.tif",
+      "bytes": 12237122,
+      "modified": "2026-12-01T03:07:20.080393+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir42.tif",
+      "bytes": 133737131,
+      "modified": "2026-12-01T03:26:12.653462+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir43.tif",
+      "bytes": 173268666,
+      "modified": "2026-12-01T03:16:31.013632+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir44.tif",
+      "bytes": 82638816,
+      "modified": "2026-12-01T03:18:09.783254+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir45.tif",
+      "bytes": 181950613,
+      "modified": "2026-12-01T03:27:25.838981+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir46.tif",
+      "bytes": 107514036,
+      "modified": "2026-12-01T03:22:36.577166+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir47.tif",
+      "bytes": 64192519,
+      "modified": "2026-12-01T03:51:43.238903+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir48.tif",
+      "bytes": 64691636,
+      "modified": "2026-12-01T03:29:46.253551+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir56.tif",
+      "bytes": 320958977,
+      "modified": "2026-12-01T03:40:18.433852+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir61.tif",
+      "bytes": 79000089,
+      "modified": "2026-12-01T03:39:41.824578+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir62.tif",
+      "bytes": 259454437,
+      "modified": "2026-12-01T03:51:07.257170+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir63.tif",
+      "bytes": 74772892,
+      "modified": "2026-12-01T03:38:31.453593+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir64.tif",
+      "bytes": 142225047,
+      "modified": "2026-12-01T03:58:04.165166+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir65.tif",
+      "bytes": 67031189,
+      "modified": "2026-12-01T03:58:57.786322+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir66.tif",
+      "bytes": 39590991,
+      "modified": "2026-12-01T03:48:50.364671+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir71.tif",
+      "bytes": 132039075,
+      "modified": "2026-12-01T04:02:36.545950+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir72.tif",
+      "bytes": 147329227,
+      "modified": "2026-12-01T03:47:08.879487+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir73.tif",
+      "bytes": 49668871,
+      "modified": "2026-12-01T04:04:58.223630+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir74.tif",
+      "bytes": 156696937,
+      "modified": "2026-12-01T04:00:00.163798+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir75.tif",
+      "bytes": 88459889,
+      "modified": "2026-12-01T04:04:33.123976+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir77.tif",
+      "bytes": 97113151,
+      "modified": "2026-12-01T04:10:35.274837+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir78.tif",
+      "bytes": 58966920,
+      "modified": "2026-12-01T04:12:06.283413+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir81.tif",
+      "bytes": 107455141,
+      "modified": "2026-12-01T04:09:37.618491+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir82.tif",
+      "bytes": 125681931,
+      "modified": "2026-12-01T04:03:43.968057+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir83.tif",
+      "bytes": 89250892,
+      "modified": "2026-12-01T04:07:09.628142+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\flowdir85.tif",
+      "bytes": 43978251,
+      "modified": "2026-12-01T04:09:09.585220+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers11.db",
+      "bytes": 139833344,
+      "modified": "2026-07-04T16:47:38.641704+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers12.db",
+      "bytes": 205918208,
+      "modified": "2026-07-04T16:47:40.760358+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers13.db",
+      "bytes": 188489728,
+      "modified": "2026-07-04T16:47:44.541859+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers14.db",
+      "bytes": 164102144,
+      "modified": "2026-07-04T16:47:47.438844+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers15.db",
+      "bytes": 337629184,
+      "modified": "2026-07-04T16:47:52.047582+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers16.db",
+      "bytes": 124014592,
+      "modified": "2026-07-04T16:47:56.600986+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers17.db",
+      "bytes": 143769600,
+      "modified": "2026-07-04T16:47:59.144726+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers21.db",
+      "bytes": 57806848,
+      "modified": "2026-07-04T16:48:01.326336+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers22.db",
+      "bytes": 123514880,
+      "modified": "2026-07-04T16:48:03.037494+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers23.db",
+      "bytes": 78290944,
+      "modified": "2026-07-04T16:48:04.852065+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers24.db",
+      "bytes": 104976384,
+      "modified": "2026-07-04T16:48:06.496331+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers25.db",
+      "bytes": 41349120,
+      "modified": "2026-07-04T16:48:07.940828+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers26.db",
+      "bytes": 76324864,
+      "modified": "2026-07-04T16:48:09.217960+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers28.db",
+      "bytes": 191406080,
+      "modified": "2026-07-04T16:48:12.428163+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers29.db",
+      "bytes": 274874368,
+      "modified": "2026-07-04T16:48:17.094003+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers31.db",
+      "bytes": 223387648,
+      "modified": "2026-07-04T16:48:22.425196+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers32.db",
+      "bytes": 145616896,
+      "modified": "2026-07-04T16:48:28.140433+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers33.db",
+      "bytes": 95637504,
+      "modified": "2026-07-04T16:48:31.622219+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers34.db",
+      "bytes": 143548416,
+      "modified": "2026-07-04T16:48:34.880791+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers35.db",
+      "bytes": 182276096,
+      "modified": "2026-07-04T16:48:37.945033+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers36.db",
+      "bytes": 21024768,
+      "modified": "2026-07-04T16:48:40.388999+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers42.db",
+      "bytes": 149413888,
+      "modified": "2026-07-04T16:48:42.378561+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers43.db",
+      "bytes": 189722624,
+      "modified": "2026-07-04T16:48:46.098275+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers44.db",
+      "bytes": 96321536,
+      "modified": "2026-07-04T16:48:48.526010+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers45.db",
+      "bytes": 206938112,
+      "modified": "2026-07-04T16:48:51.600033+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers46.db",
+      "bytes": 120963072,
+      "modified": "2026-07-04T16:48:54.694160+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers47.db",
+      "bytes": 76771328,
+      "modified": "2026-07-04T16:48:56.886935+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers48.db",
+      "bytes": 87314432,
+      "modified": "2026-07-04T16:48:58.472425+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers56.db",
+      "bytes": 355573760,
+      "modified": "2026-07-04T16:49:07.491008+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers61.db",
+      "bytes": 92782592,
+      "modified": "2026-07-04T16:49:11.358470+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers62.db",
+      "bytes": 279019520,
+      "modified": "2026-07-04T16:49:15.075826+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers63.db",
+      "bytes": 86757376,
+      "modified": "2026-07-04T16:49:18.565876+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers64.db",
+      "bytes": 169717760,
+      "modified": "2026-07-04T16:49:21.001820+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers65.db",
+      "bytes": 80326656,
+      "modified": "2026-07-04T16:49:23.833870+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers66.db",
+      "bytes": 46059520,
+      "modified": "2026-07-04T16:49:24.978961+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers71.db",
+      "bytes": 127795200,
+      "modified": "2026-07-04T16:49:27.473484+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers72.db",
+      "bytes": 145633280,
+      "modified": "2026-07-04T16:49:30.385250+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers73.db",
+      "bytes": 52940800,
+      "modified": "2026-07-04T16:49:32.930078+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers74.db",
+      "bytes": 162279424,
+      "modified": "2026-07-04T16:49:35.048518+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers75.db",
+      "bytes": 101507072,
+      "modified": "2026-07-04T16:49:38.554017+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers77.db",
+      "bytes": 107741184,
+      "modified": "2026-07-04T16:49:40.653593+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers78.db",
+      "bytes": 65363968,
+      "modified": "2026-07-04T16:49:42.796057+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers81.db",
+      "bytes": 113459200,
+      "modified": "2026-07-04T16:49:44.157101+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers82.db",
+      "bytes": 122376192,
+      "modified": "2026-07-04T16:49:46.922579+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers83.db",
+      "bytes": 72945664,
+      "modified": "2026-07-04T16:49:49.345160+00:00"
+    },
+    {
+      "path": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\rivers85.db",
+      "bytes": 38264832,
+      "modified": "2026-07-04T16:49:51.211672+00:00"
+    }
+  ],
+  "repetitions": {
+    "warm": {
+      "delineator": 10,
+      "pysheds": 5,
+      "taudem": 3
+    },
+    "cold": {
+      "delineator": 6,
+      "pysheds": 3,
+      "taudem": 3
+    }
+  },
+  "raster_cells": {
+    "11": 1980000000,
+    "12": 1296000000,
+    "13": 1296000000,
+    "14": 1440000000,
+    "15": 2376000000,
+    "16": 720000000,
+    "17": 1152000000,
+    "21": 1800000000,
+    "22": 1620000000,
+    "23": 1512000000,
+    "24": 1260000000,
+    "25": 1944000000,
+    "26": 1512000000,
+    "28": 2016000000,
+    "29": 2016000000,
+    "31": 1728000000,
+    "32": 1728000000,
+    "33": 1584000000,
+    "34": 1620000000,
+    "35": 1980000000,
+    "36": 216000000,
+    "42": 1728000000,
+    "43": 1512000000,
+    "44": 1008000000,
+    "45": 1764000000,
+    "46": 1080000000,
+    "47": 972000000,
+    "48": 648000000,
+    "56": 2592000000,
+    "61": 756000000,
+    "62": 1764000000,
+    "63": 720000000,
+    "64": 1296000000,
+    "65": 864000000,
+    "66": 1800000000,
+    "71": 1296000000,
+    "72": 1620000000,
+    "73": 1080000000,
+    "74": 1728000000,
+    "75": 1764000000,
+    "77": 2880000000,
+    "78": 1008000000,
+    "81": 1980000000,
+    "82": 1620000000,
+    "83": 1440000000,
+    "85": 756000000
+  },
+  "memory_estimate_gb": {
+    "pysheds": {
+      "11": 26.738271117210388,
+      "12": 17.501413822174072,
+      "13": 17.501413822174072,
+      "14": 19.44601535797119,
+      "15": 32.085925340652466,
+      "16": 9.723007678985596,
+      "17": 15.556812286376953,
+      "21": 24.30751919746399,
+      "22": 21.87676727771759,
+      "23": 20.41831612586975,
+      "24": 17.015263438224792,
+      "25": 26.25212073326111,
+      "26": 20.41831612586975,
+      "28": 27.224421501159668,
+      "29": 27.224421501159668,
+      "31": 23.33521842956543,
+      "32": 23.33521842956543,
+      "33": 21.39061689376831,
+      "34": 21.87676727771759,
+      "35": 26.738271117210388,
+      "36": 2.9169023036956787,
+      "42": 23.33521842956543,
+      "43": 20.41831612586975,
+      "44": 13.612210750579834,
+      "45": 23.82136881351471,
+      "46": 14.584511518478394,
+      "47": 13.126060366630554,
+      "48": 8.750706911087036,
+      "56": 35.002827644348145,
+      "61": 10.209158062934875,
+      "62": 23.82136881351471,
+      "63": 9.723007678985596,
+      "64": 17.501413822174072,
+      "65": 11.667609214782715,
+      "66": 24.30751919746399,
+      "71": 17.501413822174072,
+      "72": 21.87676727771759,
+      "73": 14.584511518478394,
+      "74": 23.33521842956543,
+      "75": 23.82136881351471,
+      "77": 38.89203071594238,
+      "78": 13.612210750579834,
+      "81": 26.738271117210388,
+      "82": 21.87676727771759,
+      "83": 19.44601535797119,
+      "85": 10.209158062934875
+    },
+    "taudem": {
+      "11": 17.14937388896942,
+      "12": 11.22504472732544,
+      "13": 11.22504472732544,
+      "14": 12.47227191925049,
+      "15": 20.579248666763306,
+      "16": 6.236135959625245,
+      "17": 9.97781753540039,
+      "21": 15.590339899063112,
+      "22": 14.031305909156801,
+      "23": 13.095885515213014,
+      "24": 10.913237929344177,
+      "25": 16.83756709098816,
+      "26": 13.095885515213014,
+      "28": 17.461180686950684,
+      "29": 17.461180686950684,
+      "31": 14.966726303100588,
+      "32": 14.966726303100588,
+      "33": 13.719499111175539,
+      "34": 14.031305909156801,
+      "35": 17.14937388896942,
+      "36": 1.8708407878875735,
+      "42": 14.966726303100588,
+      "43": 13.095885515213014,
+      "44": 8.730590343475342,
+      "45": 15.27853310108185,
+      "46": 9.354203939437866,
+      "47": 8.41878354549408,
+      "48": 5.61252236366272,
+      "56": 22.45008945465088,
+      "61": 6.547942757606507,
+      "62": 15.27853310108185,
+      "63": 6.236135959625245,
+      "64": 11.22504472732544,
+      "65": 7.483363151550294,
+      "66": 15.590339899063112,
+      "71": 11.22504472732544,
+      "72": 14.031305909156801,
+      "73": 9.354203939437866,
+      "74": 14.966726303100588,
+      "75": 15.27853310108185,
+      "77": 24.94454383850098,
+      "78": 8.730590343475342,
+      "81": 17.14937388896942,
+      "82": 14.031305909156801,
+      "83": 12.47227191925049,
+      "85": 6.547942757606507
+    }
+  },
+  "purge_calibration": {
+    "file": "C:\\Users\\mheberger\\Documents\\watershed_app\\static\\data\\basins56.db",
+    "warm_us": 7.525000000896398,
+    "cold_us": 136.16796877613524,
+    "threshold_us": 32.01037277450043,
+    "ratio": 18.095411130885655
+  },
+  "elapsed_s": 38706.41525209999
+}

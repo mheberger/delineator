@@ -57,6 +57,9 @@ three software packages:
  - pysheds v0.4, https://github.com/pysheds/pysheds 
  - delineator v2.2.0 
 
+The latest re-run (December 2026) used TauDEM 5.5.0, pysheds 0.5 and
+delineator 3.0.0; see below.
+
 
 We saw in Experiment 3 that the delineation time for `pysheds` and `TauDEM` 
 varies depending on the size of the flow direction raster. In **Experiment 4**,
@@ -72,10 +75,16 @@ of snapping pour points is done in batch mode for many outlets at once and outpu
 a shapefile which is the input for the next step. I have not included this in the 
 benchmarking. 
 
-## Re-running Experiments 3 and 4 (November 2026)
+## Re-running Experiments 3 and 4 (November and December 2026)
 
-Experiments 3 and 4 are being re-run with a shared harness in `harness\`, after
-a pilot in `Pilot - fair speed comparison\`. The pilot's README explains the
+Experiments 3 and 4 were re-run with a shared harness in `harness\`, after
+a pilot in `Pilot - fair speed comparison\`. The November 2026 runs used
+delineator 2.3.0 and the v3 data. The December 2026 runs used delineator 3.0.0
+and the v4 rasters, which are masked to their megabasin and tiled, for all
+three tools. TauDEM read copies made by
+`data preparation for Taudem\make_taudem_fdir.py`. Each experiment's README
+gives the results and compares the two runs; both runs' results folders are
+kept. The pilot's README explains the
 method: every tool starts from the same pre-snapped cell centre and stops at
 a polygon in memory; warm (batch) and cold (one-off, file cache purged)
 scenarios are timed separately; each tool is repeated, in shuffled order, and
@@ -101,9 +110,9 @@ repetitions per tool) and its prepared outlets. From that folder:
 
 Use `expt4_outlets_prepared.csv` in Experiment 4. Run from a plain PowerShell
 window, on mains power, with other programs closed: pysheds needs up to
-about 24 GB in Experiment 3 and probably more than the free memory in nine of
-Experiment 4's megabasins, which the summary then marks as paged or out of
-memory.
+about 24 GB in Experiment 3. In Experiment 4 it needs more than the free memory
+(about 28 GB) in megabasins 15, 56 and 77, which the summary then marks as
+paged. Experiment 3 takes about 14 hours, and Experiment 4 about 11.
 
 ## Computer specs
 

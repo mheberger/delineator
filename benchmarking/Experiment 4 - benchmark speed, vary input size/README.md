@@ -23,7 +23,7 @@ The scripts open the flow accumulation georasters as a matrix, and searches for
 However, there is not always a cell with an accumulation of exactly 10M upstream cells, 
 so the script lookes for a cell that exceeds 10M by as little as possible. In some 
 smaller basins, there are no watersheds this large, so they are  excluded from this experiment. 
-We ended up finding outlets in 47 of the 61 basins. 
+We ended up finding outlets in 46 of the 60 basins. 
 
 I then delineated the watersheds and timed the delineation using the Python 
 scripts in this folder. The results were compiled and analyzed in the 
@@ -52,9 +52,64 @@ The timer scripts above are superseded by the harness in `..\harness\` (see
 
 The summary's tables include each megabasin's raster size (`raster_gcells`),
 the x-axis of this experiment. pysheds holds the whole flow-direction raster
-in memory, about 14.5 bytes per cell. In megabasins 77, 56, 15, 28, 29, 35, 11,
-81 and 25 that is more than the 23–26 GB this laptop has free. The runner
+in memory, about 14.5 bytes per cell. In the largest megabasins that is more
+than this laptop has free (about 28 GB with other programs closed). The runner
 warns about them before it starts, and the summary's Memory table marks the
-runs that paged or ran out of memory. A rough estimate is 10–13 hours.
+runs that paged or ran out of memory. It takes about 11 hours. Then, from this
+folder:
+
+```powershell
+..\..\.venv\Scripts\python.exe ..\harness\summarize.py results\<timestamp>
+..\..\.venv\Scripts\python.exe make_figures.py results\<timestamp>
+```
+
+## Results of the re-run (December 2026)
+
+Run on 15 December 2026, right after Experiment 3, with the same software:
+delineator 3.0.0, pysheds 0.5 and TauDEM 5.5.0. It took 645 minutes. Results
+are in `results/2026-12-15_0920/`, and `figures/expt4_raster_size` (PDF and
+PNG) is drawn from this run. As in Experiment 3, all three tools read the
+masked v4 rasters; TauDEM reads `fdir_taudem_v4`, made by
+`..\data preparation for Taudem\make_taudem_fdir.py`. Every run succeeded, and
+the file-cache purge was verified for all 552 cold runs.
+
+How many times slower than delineator, as the median over the 46 outlets
+(interquartile range in brackets):
+
+| Scenario | pysheds | TauDEM |
+|---|---|---|
+| Warm, per outlet | 14.5 (10.2–18.1) | 78.2 (53–95) |
+| Cold, from launch | 2.48 (2.00–2.81) | 6.60 (4.69–7.90) |
+| Cold, excluding imports | 5.71 (4.25–6.65) | 19.8 (14.1–22.9) |
+
+- **delineator:** its time doesn't depend on the raster's size. Warm, it took
+  0.40 to 1.32 s per outlet; cold, from launch, 7.4 to 9.1 s.
+- **pysheds and TauDEM:** both slow down as the raster grows. Warm, pysheds
+  took 2.5 to 32 s per outlet, and TauDEM 8.5 to 101 s.
+- **Memory:** pysheds peaked at about 14.5 bytes per raster cell. That is more
+  than the 28 GB free in megabasins 15, 56 and 77 (31.7, 34.5 and 38.3 GB).
+  Windows paged out up to 944 MB there, but every run finished. TauDEM peaked
+  at 24.6 GB, in megabasin 77. delineator stayed under 1 GB.
+
+### Compared with the November run
+
+The November run (`results/2026-11-28_0711/`, 658 minutes) used delineator
+2.3.0, the v3 rasters for delineator and pysheds, and unmasked mosaics for
+TauDEM. Ratio of each outlet's median, December over November, as the median
+over the 46 outlets:
+
+| Tool | Warm, per outlet | Cold, from launch | Cold, excluding imports |
+|---|---|---|---|
+| delineator | 0.90 | 1.03 | 0.97 |
+| pysheds | 0.99 | 0.92 | 0.88 |
+| TauDEM | 0.98 | 0.99 | 0.99 |
+
+The changes have the same causes as in Experiment 3 (see its README).
+delineator splits the home catchment faster on the tiled v4 rasters. Every
+tool's imports were about 0.2 s slower. pysheds reads the masked rasters
+faster at setup. TauDEM's time didn't change. Peak memory didn't change either,
+because the masked rasters have the same extent. Because delineator got faster,
+warm pysheds and TauDEM are now 14.5 and 78.2 times slower than delineator
+(November: 13.2 and 66.9).
 
 

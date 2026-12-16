@@ -1,1 +1,1 @@
-One outlet per megabasin, ~10 million upstream cells each. Points: medians. Bars: interquartile range, mostly hidden by the points (typically 5% of the median).
+One outlet per megabasin, ~10 million upstream cells each. Points: medians. Bars: interquartile range, mostly hidden by the points (typically 4% of the median).

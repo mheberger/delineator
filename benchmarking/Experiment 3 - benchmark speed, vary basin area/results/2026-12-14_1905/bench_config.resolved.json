@@ -1,0 +1,19 @@
+{
+  "delineator_data_dir": "C:/Users/mheberger/Documents/watershed_app/static/data",
+  "pysheds_fdir": "C:/Users/mheberger/Documents/watershed_app/static/data/flowdir{mb}.tif",
+  "taudem_fdir": "C:/Data/GIS/MERITHydro/fdir_taudem_v4/flowdir{mb}.tif",
+  "taudem_processes": 4,
+  "mpiexec": "mpiexec",
+  "gagewatershed": "GageWatershed",
+  "scratch_dir": "C:\\Users\\mheberger\\Documents\\delineator\\benchmarking\\Experiment 3 - benchmark speed, vary basin area\\_scratch",
+  "warm_rounds": {
+    "delineator": 20,
+    "pysheds": 5,
+    "taudem": 5
+  },
+  "cold_reps": {
+    "delineator": 10,
+    "pysheds": 3,
+    "taudem": 3
+  }
+}
