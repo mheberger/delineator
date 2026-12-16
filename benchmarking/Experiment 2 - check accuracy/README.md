@@ -141,6 +141,29 @@ changed by more than 0.01:
   too. Version 3 snaps only within that catchment, so the outlet lands on the
   wrong reach. Version 1's area matching had corrected these.
 
+### Vector-only baseline (December 2026)
+
+To measure the area bias of a pure vector method on the same data,
+`py/rerun_vector.py` delineates the 120 gages again with `high_res=False`. It
+skips the raster split and returns the whole home unit catchment plus
+everything upstream. It writes the watersheds to Dropbox,
+`watersheds/delineator_v3_vector`, and the CACs and areas to
+`results/cacs_vector.csv`, with the hybrid (v3) results alongside for
+comparison. The whole run takes about 30 seconds.
+
+Results:
+
+- No vector watershed was smaller than the hybrid one for the same gage (two
+  were equal). The median excess was 15.5 km² (0.67%), the largest 172.6 km².
+- The excess matters most for small watersheds. For the smallest fifth of the
+  gages (51 to 443 km²), the median excess was 7.0%. Three vector watersheds
+  were 57 to 96% larger than the hybrid ones: Marshyhope Creek (01488500),
+  Shell Creek (06278300) and Little Neshaminy Creek (01464907).
+- Against the USGS reference (119 gages, leaving out Smoke Creek): median area
+  bias +1.37% for vector, −0.05% for hybrid; median CAC 0.956 for vector,
+  0.970 for hybrid. Vector scored higher for 36 gages, by a median of only
+  0.0006, and lower for 81, by up to 0.44.
+
 ## Conclusion
 
 The results were slightly surprising to me. I quickly realized that ESRI's
