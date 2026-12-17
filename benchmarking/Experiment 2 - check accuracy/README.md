@@ -12,6 +12,23 @@ like the 10 m resolution National Elevation Dataset.
 
 ## Sampling
 
+In brief, as reported in the manuscript: I selected 120 USGS gages in the
+conterminous United States in two stages. First, I drew 100 gages from the
+2,657 active gages in the USGS Federal Priority Streamgage network with a
+reported drainage area, 20 from each quintile of drainage area. The network's
+table gives no drainage area for most gages in California, Idaho, Nevada,
+Oregon and Washington (449 of 460), so this sample contained none in those
+states. I then drew 20 more from the 882 active USGS gages in those states with
+a drainage area over 50 square miles (130 km²), 4 from each quintile. The
+drainage areas of the sampled gages range from 51 to 1.3 million km². I
+downloaded the reference watersheds from the NLDI and reviewed them visually
+in QGIS over a topographic map. I then delineated a watershed for each gage
+from its reported latitude and longitude, with delineator 3.0 and with ESRI's
+tool, using each tool's default settings. I did not move any outlet or repeat
+any delineation.
+
+The details follow.
+
 First, I created a set of outlet points by sampling 120 gages from the catalog
 of USGS gaging stations. (Why n = 120? First I sampled 100 points from the 
 Federal Priorities Streamgage dataset, reasoning that gages that are currently
@@ -54,6 +71,14 @@ To get the "official" watersheds for the gages, according to the USGS, I used
 the  Hydro Network-Linked Data Index (NLDI) API with the script 
 `get_gage_wsheds_nldi.py`. 
 
+The NLDI assembles each gage's drainage basin from the NHDPlus Version 2
+catchments upstream of the gage. These catchments were derived from 30 m
+elevation data, with the national stream network burned in, so they are
+generally more accurate than boundaries derived from 90 m data. They are not
+perfect: by default, the service returns a simplified polygon and does not
+split the catchment containing the gage, so a reference basin may extend a
+little downstream of the gage.
+
 
 ## ESRI watersheds
 
@@ -68,6 +93,11 @@ I downloaded the results as a shapefile. My initial efforts at performing
 geoprocessing operations with these data (to find the intersection and union with 
 USGS watersheds) in QGIS failed. This was overcome by running the QGIS's 
 "Fix Geometries" tool on the shapefiles. 
+
+I used the tool's default settings. For every gage, it used 30 m data derived
+from the National Elevation Dataset (NED) and processed by ESRI. With the
+default search distance, the tool computes its own distance for snapping the
+outlet.
 
 ## Comparison Metric
 
@@ -164,6 +194,65 @@ Results:
   0.970 for hybrid. Vector scored higher for 36 gages, by a median of only
   0.0006, and lower for 81, by up to 0.44.
 
+### Results by gage (December 2026)
+
+The manuscript summarizes these results; the details are here. The numbers
+come from `results/cacs_v3.csv` (delineator 3.0 and ESRI, against the USGS
+reference).
+
+- **Overall:** mean CAC 0.92 for delineator and 0.84 for ESRI, but median 0.97
+  and 0.99, because the two tools fail in different ways. Across all 120 gages,
+  78% of delineator's watersheds and 80% of ESRI's had CAC > 0.9. ESRI scored
+  higher than delineator on 102 of the 120.
+- **ESRI's snapping errors:** for 15 gages, ESRI's tool snapped the outlet to
+  the wrong place and returned a spurious watershed, often on a nearby
+  tributary (CAC < 0.1, Smoke Creek not counted): 01092000, 03072655,
+  03086000, 03410500, 05060000, 06120500, 06336000, 06856600, 06906500,
+  07086000, 07242000, 08176900, 09115500, 09519800 and 11303000. For one more,
+  Watauga River near Sugar Grove, NC (03479000), it returned a watershed 62%
+  smaller than the reference (CAC 0.38). These errors were more common for large
+  watersheds: 7 of the 24 gages in the largest quintile (over 9,600 km²),
+  against 8 of the other 95 (Fisher's exact test, p = 0.01). For the other
+  104, ESRI's watersheds were very accurate: 92% had CAC > 0.9. This is to be
+  expected: ESRI's tool used 30 m data, finer than MERIT-Hydro's 90 m grid,
+  and these data share a source with the reference boundaries. Both are
+  derived from the 30 m NED, and ESRI describes its US data as derived from
+  NHDPlusV2.1, the dataset from which the NLDI assembles the reference basins.
+- **delineator on the wrong reach:** none of delineator's watersheds was
+  spurious for a gage with a valid reference. Its outlet landed on the wrong
+  reach for three gages, each near a confluence, where the gage's coordinates
+  fell inside the unit catchment of the neighbouring reach (see the re-run
+  section above). The gage lay 0.3 to 1.0 km from the reach that matched its
+  drainage area. On the Poplar River, Montana (06178000), the outlet snapped to
+  a tributary joining just below the gage (CAC 0.20); on Tomichi Creek,
+  Colorado (09115500), to one branch above a confluence just upstream of the
+  gage (0.60); and on the Tangipahoa River, Louisiana (07375300), to the reach
+  below a tributary that enters downstream of the gage (0.79).
+- **Differences in the drainage network:** delineator's other low scores came
+  from differences between MERIT-Hydro's drainage network and the reference.
+  The largest were in very flat terrain, such as the Big Sunflower River in the
+  Mississippi Delta (07288500, CAC 0.48), and in six basins in the northern
+  Great Plains, the Snake River Plain and the Pecos River basin, where
+  delineator's watersheds were 8 to 52% larger than the reference and ESRI's
+  tool also scored lower (0.74 to 0.95):
+
+| Gage | Name | delineator CAC | ESRI CAC | delineator area vs. reference |
+|---|---|---|---|---|
+| 05122000 | Souris River near Bantry, ND | 0.81 | 0.74 | +7.5% |
+| 06478000 | James River near Mitchell, SD | 0.85 | 0.95 | +15.5% |
+| 06481000 | Big Sioux River near Dell Rapids, SD | 0.71 | 0.87 | +27.4% |
+| 08407500 | Pecos River at Red Bluff, NM | 0.85 | 0.93 | +16.6% |
+| 13087995 | Snake River at Milner, ID | 0.84 | 0.86 | +18.7% |
+| 13152500 | Malad River near Gooding, ID | 0.66 | 0.83 | +52.2% |
+
+- **Smoke Creek, Nevada (10353800):** neither tool agreed with the reference,
+  which covers 6 km², although the gage's reported drainage area is 130 km²;
+  the reference itself appears to be wrong. Both tools score CAC = 0.01.
+- **Area error:** where both tools found the correct river, the median
+  absolute error in watershed area was 0.8% for delineator and 0.2% for ESRI.
+- **Wrong river:** delineator's outlet landed on the wrong river less often
+  than ESRI's: 3 against 16 of the 119 gages with a valid reference.
+
 ## Conclusion
 
 The results were slightly surprising to me. I quickly realized that ESRI's
@@ -190,6 +279,6 @@ of the overall delineation process.
 Where ESRI's pour point snapping was good, their results were usually very 
 good, with CAC > 0.95 in many cases. This is not unexpected, as delineator's
 input data has coarser resolution and therefore lower accuracy. While MERIT-Hydro 
-has global coverage, its resolution (90 m) is much less than the USGS National Elevation 
- Dataset (10 m).
+has global coverage, its resolution (90 m) is much coarser than the 30 m data,
+derived from the USGS National Elevation Dataset, that ESRI's tool used.
  

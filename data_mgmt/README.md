@@ -52,8 +52,10 @@ Levels 1 to 4, calling the functions in `consolidate.py` which I developed for
 a previous project.
 
 Then append the coastal catchments (the "coastal hillslopes") to `l0_basins`
-with `append_coastal_catchments.py`. They drain straight to the sea, so they
-are not part of Levels 1 to 4, and they have no river reach.
+with `append_coastal_catchments.py` (67,901 in all; megabasin 49 has none).
+They drain straight to the sea, so they are not part of Levels 1 to 4, and they
+have no river reach. Without them, a point in one of these areas fell outside
+every unit catchment.
 
 Finally, fill the gaps at inland sinks. Where two or more reaches end in the
 same inland sink, MERIT-Basins has no unit catchment for the sink cell and the
@@ -64,7 +66,11 @@ all of it is slivers of a few pixels along catchment and megabasin edges; the
 groups that matter end in an inland sink with reaches flowing in.
 `append_sink_catchments.py` adds each of those to `l0_basins` as a *sink
 catchment* (COMID `NN8xxxxx`, `nextdown` 0) and points the catchments of the
-reaches that end in the sink at it. Sink catchments are not part of Levels 1
+reaches that end in the sink at it, so that the whole closed basin drains to a
+single catchment. A few small closed basins with no reach at all were gaps too,
+and get a sink catchment of their own. In all, 4,898 sink catchments were added
+in 42 megabasins (16 of them closed basins with no reach), and 10,060
+catchments were re-pointed at them. Sink catchments are not part of Levels 1
 to 4 either. This must run after the coastal catchments are appended, so that
 the coastal hillslopes don't show up as gaps.
 

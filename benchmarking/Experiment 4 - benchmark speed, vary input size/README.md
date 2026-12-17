@@ -23,7 +23,15 @@ The scripts open the flow accumulation georasters as a matrix, and searches for
 However, there is not always a cell with an accumulation of exactly 10M upstream cells, 
 so the script lookes for a cell that exceeds 10M by as little as possible. In some 
 smaller basins, there are no watersheds this large, so they are  excluded from this experiment. 
-We ended up finding outlets in 46 of the 60 basins. 
+We ended up finding outlets in 46 of the 60 basins: those whose flow
+accumulation raster has a cell with more than 10 million upstream cells.
+
+The outlets' median number of upstream cells was 10,010,214, 0.10% above the
+target. Half the outlets are within 0.1% of the target, and 40 of 46 are within
+1%. The largest was in megabasin 85, on Baffin Island in the Canadian Arctic
+(outlet 885, 13.9 million cells). This basin has no cell with between 10
+million and 13.9 million upstream cells: the accumulation skips past the
+target in one step, where a large tributary joins.
 
 I then delineated the watersheds and timed the delineation using the Python 
 scripts in this folder. The results were compiled and analyzed in the 

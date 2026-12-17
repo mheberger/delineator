@@ -32,7 +32,7 @@ experiments. The folder structure is as follows:
 ```
 
 The purpose of **Experiment 1** was to validate the correctness of the watershed
-boundaries output by `delineator`. Watershed delienation with a flow-direction
+boundaries output by `delineator`. Watershed delineation with a flow-direction
 raster is deterministic, so any software package should give the same result when 
 it is using the same input data or flow-direction raster. Experiment 1 tests whether the watersheds created by `delineator` are the 
 same as those created with two industry-standard software packages, `TauDEM` and `pysheds`. 
@@ -51,22 +51,24 @@ like the 10 m resolution National Elevation Dataset.
 
 **Experiment 3** tests the claim that `delineator` is faster than other software 
 packages. Here, I used Python scripts to benchmark delineation time for
-three software packages:
+three software packages. The original run used:
 
  - TauDEM v5, https://hydrology.usu.edu/taudem/taudem5/
  - pysheds v0.4, https://github.com/pysheds/pysheds 
  - delineator v2.2.0 
 
-The latest re-run (December 2026) used TauDEM 5.5.0, pysheds 0.5 and
-delineator 3.0.0; see below.
+The results in the manuscript come from the December 2026 re-run, with
+TauDEM 5.5.0 (run with 4 MPI processes), pysheds 0.5 and delineator 3.0.0;
+see below.
 
 
 We saw in Experiment 3 that the delineation time for `pysheds` and `TauDEM` 
 varies depending on the size of the flow direction raster. In **Experiment 4**,
  I tested the effect of input file size more methodically. 
 
-The results for experiments 3 and 4 are summarized in the Excel workbook 
-`Delineator Benchmarking Results.xlsx`. 
+The results of the original runs of experiments 3 and 4 are summarized in the
+Excel workbook `Benchmarking Results.xlsx`. The manuscript's results and
+figures come from the re-runs described below.
 
 Note: For the benchmarking experiments, I had to decide what to wrap in the timer. 
 I am only including the "marginal" processing time for delineating a watershed, 
@@ -123,5 +125,11 @@ Dell Latitude 5510 laptop
 Intel(R) Core(TM) i7-10610U CPU @ 1.80GHz
 4 Core(s), 8 Logical Processor(s)
 32 GB RAM
-Windows 64-bit operating system, x64-based processor
+NVMe solid-state drive
+Windows 11, 64-bit operating system, x64-based processor
 ```
+
+All the scripts ran in the same Python virtual environment, with Python 3.14.
+All three tools read the same flow-direction rasters, which are set to no-data
+outside their megabasin. For TauDEM, the flow directions were converted to its
+own codes (see `data preparation for Taudem`).

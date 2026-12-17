@@ -14,7 +14,10 @@ for that basin and a total sample size of 82 watershed outlets.
 
 I also wished to create watersheds of various sizes. So, within each megabasin, 
 I stratified the gages into 10 groups by area (deciles computed from that 
-megabasin's gages), with the script `sampler.py`. 
+megabasin's gages), with the script `sampler.py`. The GRDC catalog contained
+10,360 stations in 2023. Before stratifying, I eliminated gages with small
+watersheds (under 100 km², by the area GRDC reports) or no reported area.
+Iceland has no large rivers, so its outlets drain at most 7,300 km².
 
 I also wished to test the performance on very large watersheds. Based on my
 experience running the Global Watersheds web app, these are very popular, 
@@ -29,7 +32,10 @@ basin (megabasin 62) for inclusion (areas as reported by GRDC):
 | 3621000 | Amazon River at Manacapuru | 2,147,736 |
 
 I also added one ungaged point, the Amazon River at its mouth, to include the
-world's largest watershed.
+world's largest watershed (5.9 million km² as delineated from MERIT-Hydro).
+
+By GRDC's areas, the watersheds range from 100 km² to 4.7 million km²; as
+delineated from MERIT-Hydro, two are slightly smaller than 100 km².
 
 
 ## Watershed Delineation Scripts

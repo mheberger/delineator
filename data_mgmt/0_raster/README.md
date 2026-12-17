@@ -74,7 +74,9 @@ megabasin 62:
   That includes 1.45 GB of dead space inside the old `accum86.tif`, which any rewrite
   removes. The new layout saves another 20–30% (measured on megabasins 27, 41 and
   62), for roughly 17–20 GB in total. LERC_ZSTD makes accum about 20% smaller than
-  ZSTD alone and adds about 0.5 ms per outlet to the reads.
+  ZSTD alone and adds about 0.5 ms per outlet to the reads. After the final run
+  (re-masked on 30 November 2026, once the coastal catchments were added), the
+  120 rasters total 19.7 GB.
 - **Rejected:** `PREDICTOR=2` makes these files bigger. DEFLATE level 9 is far too
   slow to write (over 16 minutes for `accum62.tif`, against 78 s at the default).
   ZSTD level 15 for flowdir is only 1% smaller and takes 4× as long to write.
