@@ -27,6 +27,7 @@ and [MERIT-Basins](https://www.reachhydro.org/home/params/merit-basins). Feature
 - [Command line reference](#command-line-reference)
 - [Configuration reference](#configuration-reference)
 - [Downstream flow paths](#downstream-flow-paths)
+- [Building blocks (provisional)](#building-blocks-provisional)
 - [Data files](#data-files)
 - [Always review your results!](#always-review-your-results)
 - [Interactive local web app](#interactive-local-web-app)
@@ -620,6 +621,48 @@ click the map. From the command line, `delineate --flowpath` traces the flow
 path from each point instead of delineating its watershed. Either way, the
 path starts at the point itself; if the point's own cell is on a river reach,
 it starts at that cell's center, on the reach.
+
+
+## Building blocks (provisional)
+
+`delineate()` runs several steps and returns one dissolved watershed. The
+module `delineator.building_blocks` offers those steps as separate functions,
+for programs that need the pieces, such as a watershed's unit catchments one
+by one:
+
+```python
+from delineator.building_blocks import (
+    find_unit_catchment, upstream_catchments, unit_catchments, river_reaches, split_catchment)
+
+comid = find_unit_catchment(64.71072, -21.60337)   # 27000798
+comids = upstream_catchments(comid)                # comid first, then those upstream
+catchments = unit_catchments(comids)               # comid, area_km2, nextdown, geometry
+reaches = river_reaches(comids)                    # comid, lengthkm, uparea, sorder, nextdownid, geometry
+split = split_catchment(comid, 64.71072, -21.60337)
+split.polygon, split.lat, split.lng, split.on_mainstem
+```
+
+| Function                                | Returns                                                                                                                                                     |
+|-----------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `find_unit_catchment(lat, lng)`         | The COMID of the unit catchment containing the point (or the nearest within `search_dist`), or `None`.                                                      |
+| `upstream_catchments(comid)`            | The COMIDs of the unit catchment and every one upstream of it, `comid` first.                                                                               |
+| `unit_catchments(comids)`               | A GeoDataFrame of the unit catchments, in the order given.                                                                                                  |
+| `river_reaches(comids)`                 | A GeoDataFrame of their river reaches. Coastal and sink catchments have none. Each line starts at its downstream end.                                       |
+| `split_catchment(comid, lat, lng)`      | The part of the unit catchment upstream of the outlet, the snapped outlet, and `on_mainstem`: whether the unit catchments upstream drain to it. Or `None`.   |
+| `polygon_area_km2(geom)`                | The area of a polygon in km², measured as `delineate()` does.                                                                                               |
+| `close_holes(geom, area_max_km2)`       | The polygon with holes of `area_max_km2` or smaller filled.                                                                                                 |
+
+Each function takes an optional `DelineatorConfig` as its last argument, for
+the data directory and, in `split_catchment()`, the snapping options. Unlike
+`delineate()`, they raise on bad input: `ValueError` for coordinates out of
+range or a COMID that is not in the data, and `FileNotFoundError` for a data
+file that is missing and can't be downloaded. A result that does not exist,
+such as a point over the ocean or an outlet that can't be snapped, is `None`,
+with a warning logged.
+
+These functions are **provisional**: they may change in a minor release, with
+a note in the [changelog](CHANGELOG.md). Pin `delineator` to a minor version
+(for example `delineator>=3.1,<3.2`) if you depend on them.
 
 
 ## Data files

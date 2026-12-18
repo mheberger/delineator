@@ -211,6 +211,14 @@ Module map:
   its downloads in the status bar. `download.py` knows nothing of Flask.
 - `constants.py` — megabasin IDs, pixel geometry, `HASHES`, `DATA_DIR_NAME`.
 - `util.py` — `write_outputs` and geometry helpers. `validation.py` — CSV normalization.
+- `building_blocks.py` — the pipeline steps as **provisional** public functions
+  (`find_unit_catchment`, `upstream_catchments`, `unit_catchments`, `river_reaches`,
+  `split_catchment`, `polygon_area_km2`, `close_holes`): thin wrappers over the private
+  helpers above, for upstream-delineator and similar programs. They may change in a
+  minor release (note it in the CHANGELOG); keep their signatures free of connections,
+  table names and shapely `(lng, lat)` points, so the internals can change behind them.
+  Unlike `delineate()`, they raise (`ValueError`, `FileNotFoundError`) and return `None`
+  only for a result that doesn't exist.
 - `cli.py` — Click commands. `serve.py` — Flask web app.
 - `__init__.py`'s `__version__`, and the `version` in the README's BibTeX citation, must
   be kept in sync with the version in `pyproject.toml`.

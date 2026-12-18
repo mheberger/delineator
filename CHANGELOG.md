@@ -5,6 +5,22 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 
+## [Unreleased]
+
+### Added
+
+- `delineator.building_blocks`, the steps of `delineate()` as separate public
+  functions, for programs that need the pieces rather than one dissolved
+  watershed: `find_unit_catchment()`, `upstream_catchments()`,
+  `unit_catchments()`, `river_reaches()`, `split_catchment()` (which returns
+  a `SplitCatchment`), `polygon_area_km2()` and `close_holes()`. They are
+  provisional: they may change in a minor release, with a note here. Unlike
+  `delineate()`, they raise `ValueError` on bad input and
+  `FileNotFoundError` for missing data files. The split home catchment plus
+  the unit catchments upstream of it make the watershed `delineate()`
+  returns, to within 0.01 km² on the test outlet's 493 km².
+
+
 ## [3.0.0] - 2026-12-12
 
 ### Added
