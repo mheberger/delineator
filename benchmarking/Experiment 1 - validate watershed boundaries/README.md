@@ -12,9 +12,18 @@ same input data, or flow-direction raster. In this experiment, we check whether
 `delineator` produces the same results as other software packages using the same 
 MERIT-Hydro raster data. I delineated watersheds with:
 
- - delineator v2.2.0 
- - TauDEM v5, https://hydrology.usu.edu/taudem/taudem5/
+ - delineator v2.2.4 (see the note below)
+ - TauDEM v5.5.0, https://hydrology.usu.edu/taudem/taudem5/
  - pysheds v0.4, https://github.com/pysheds/pysheds 
+
+**Note on versions:** the results in `expt1a/results` and `expt1b/results`
+come from a second run, on 12 July 2026, with the code released as delineator
+v2.2.4. A first run, on 5 July with v2.2.0, gave the same results for pysheds
+and TauDEM, and in Expt 1a delineator matched pysheds at all 20 outlets.
+Between the two runs, delineator's stream threshold for snapping changed from a
+number of cells to a drainage area in km², converted to cells at the outlet's
+latitude. In Expt 1a it then snapped some outlets to a different cell than
+pysheds did.
 
 For this experiment, I used a set of 20 outlets in megabasin 27, covering 
 Iceland, in the file `outlets.csv`. The outlet points are for gages in the
@@ -61,9 +70,11 @@ The results of this experiment were interesting and not exactly what I expected.
 For delineator to give the same results as pysheds, it needs to have the 
 configuration option `fill = False`.
 
-Delineator and pysheds gave identical results for all 20 outlets, with IoU = 1.0.
-The watersheds from TauDEM were slightly different however. The differences are
-always in the area around the outlet, with the upland boundary the same. 
+Delineator and pysheds gave identical results for 11 of the 20 outlets
+(IoU = 1.0), and slightly different results at the other 9, with IoU as low as
+0.9987 (CAC 0.9988). The watersheds from TauDEM were slightly different as well.
+The differences are always in the area around the outlet, with the upland
+boundary the same. 
 
 For 13 out of 20 watersheds, the watersheds created by TauDEM and delineator
 are identical (IoU = 1.0). The IoUs are summarized in this little dotplot:
@@ -85,8 +96,9 @@ differences in the watershed around the outlet. These differences are usually
 3 - 10 pixels (for watersheds containing thousands of pixels). TauDEM's 
 `MoveOutletstoStreams` routine uses the flow direction raster to trace downstream
 starting at the requested point until it encounters a stream. In contrast, the 
-snapping algorithm used with `pysheds` and adopted by me for `delineator` simply
-searches the area around the reqested outlet for the nearest stream. 
+snapping algorithm used with `pysheds`, which I adapted for `delineator`, simply
+searches the area around the requested outlet for the nearest stream. The two
+differ in how they set the stream threshold (see the note on versions above). 
 
 There is one watershed where there is a substantial difference in the watersheds
 created by TauDEM and pysheds or delineator (IoU = 0.985) . At gage 6401070, 
