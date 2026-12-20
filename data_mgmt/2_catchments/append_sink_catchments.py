@@ -71,6 +71,32 @@ Notes from the December 2026 run (data v4):
   at the sink by several percent: the Caspian (28) by -17%, the Aral (46)
   by +8%. The difference is already in MERIT-Basins' uparea of the main
   inflowing reach, not in the sink catchment.
+- Four known errors, found 2026-12-20 and not yet fixed in the data.
+  find_catchment_gaps.py ran with delineator 3.0.0's util.pixel_area, which
+  used the geocentric radius: 0.67% too large at the equator, 0.8% too
+  small at 60°. It now uses the WGS84 ellipsoid, which matches MERIT's
+  uparea. Recomputing every sink gap in the review GeoPackage with the old
+  formula reproduced each recorded inflow list and n_stream_px; with the
+  new one, four come out differently. In all four the reach ends in the
+  sink cell itself (flowdir 255):
+    * 46003621 should drain to sink catchment 46800021 (49.48, 65.27). Its
+      0.11 km reach carries 25.1 km² (MERIT uparea) into the sink, which the
+      old formula put at 24.995. The watershed at the sink is about 49 km²
+      instead of 74.
+    * 46014699 should drain to 46800068 (47.285, 63.687): 25.06 km², put at
+      24.936. Misses 25 of 1,070 km².
+    * 47006165 should drain to 47800031 (46.173, 105.5): 25.07 km², put at
+      24.971. Misses 25 of 2,698 km².
+    * Gap 4357 in gaps_66 (25.9 km², sink at -24.2275, -67.645833, in the
+      Atacama) was skipped, with 2 cells draining the reach threshold. With
+      the new formula only the sink does, so it should be a sink catchment
+      joining 66006583 (6,614 km²) and 66007548 (194 km²). A watershed at
+      the sink now holds only one of them.
+  Fixing them changes basins46.db, basins47.db and basins66.db, so it needs
+  new HASHES and a DATA_DIR_NAME bump; leave it for the next data rebuild.
+  Re-running find_catchment_gaps.py and this script (with --revert first)
+  for 46, 47 and 66 fixes all four. In 66, the new sink catchment takes a
+  sequence number in gap_id order, which renumbers the ones after it.
 
 Usage (from the repo root, with the package's venv):
 
