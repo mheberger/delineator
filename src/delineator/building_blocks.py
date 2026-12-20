@@ -440,7 +440,7 @@ def split_catchment(comid: int, lat: float, lng: float,
 
     polygon, _ = get_home_unit_catchment_geom_and_area(basins_db_path, comid)
     split, lat_snap, lng_snap, on_mainstem = _split_catchment(megabasin, lat, lng, polygon, config,
-                                                              no_reach=no_reach)
+                                                              no_reach=no_reach, has_inflow=has_inflow)
     if split is None or lat_snap is None or lng_snap is None:
         return None
     return SplitCatchment(polygon=split, lat=float(lat_snap), lng=float(lng_snap),

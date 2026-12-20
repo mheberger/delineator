@@ -588,9 +588,9 @@ write_outputs(flowpath_gdf=path_gdf, id="nordhura")  # flowpath_nordhura.gpkg
 
 In high-res mode (the default), the path starts at the point itself. It
 follows the flow direction raster, one 3-arcsecond cell at a time, until it
-reaches a cell that drains 25 km² or more. MERIT-Basins draws a river reach
-wherever the drainage area reaches 25 km², so that cell is on a reach, and the
-path follows the river network from there. In low-res mode
+reaches a cell on a river reach: MERIT-Basins draws its reaches through the
+centers of the cells they cross. The path follows the river network from
+there. In low-res mode
 (`high_res=False`), it skips the raster and starts at the upstream end of the
 river reach in the point's unit catchment.
 

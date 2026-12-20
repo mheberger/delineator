@@ -138,20 +138,37 @@ def _patch_unit_catchment_lookup(monkeypatch, comids):
     monkeypatch.setattr(core, "_point_in_polygon_analysis", lookup)
 
 
-def test_trace_downstream_ends_at_the_sink_when_the_raster_reaches_a_sink_catchment(monkeypatch):
+def test_raster_walk_finds_no_reach_in_a_sink_catchment(monkeypatch):
     """
-    When the raster path reaches a sink catchment, the path is the raster segment alone.
+    A sink catchment has no reach of its own, so the raster walk never stops on one there.
 
-    The raster walk stops at the first cell that drains the reach threshold:
-    in a sink catchment, the sink, where the reaches end. The sink catchment
-    has no reach to follow from there.
+    The walk asks core._CatchmentReaches for the reach of each cell's unit
+    catchment. For a sink catchment there is none, without a look in the
+    river database, so the walk goes on to the inland sink, where the reaches
+    end.
+    """
+    _patch_unit_catchment_lookup(monkeypatch, [FAKE_SINK])
+    monkeypatch.setattr(core, "get_home_unit_catchment_geom_and_area",
+                        lambda *args: (Point(-21.6, 64.7).buffer(0.1), 100.0))
+    monkeypatch.setattr(core, "get_reach_geometry", lambda *args: pytest.fail("looked for a reach"))
+    catchment_reach = core._CatchmentReaches(None, None, DelineatorConfig())
+
+    assert catchment_reach(-21.60, 64.70) is None
+    assert catchment_reach.comid == FAKE_SINK
+    # A second cell in the same catchment needs no second lookup
+    assert catchment_reach(-21.61, 64.71) is None
+
+
+def test_trace_downstream_ends_at_the_sink_when_the_raster_walk_does(monkeypatch):
+    """
+    When the raster walk ends at an inland sink, the path is the raster segment alone.
+
+    The sink catchment where the reaches end has no reach to follow from there.
     """
     coords = [(-21.60, 64.70), (-21.61, 64.71), (-21.62, 64.71)]
     monkeypatch.setattr(core, "_trace_flow_path",
-                        lambda *args, **kwargs: (list(coords), 3765.4, True))
-    # The first unit catchment lookup finds the start point's catchment; the
-    # second, the catchment of the walk's last cell
-    _patch_unit_catchment_lookup(monkeypatch, [27000798, FAKE_SINK])
+                        lambda *args, **kwargs: (list(coords), 3765.4, False))
+    _patch_unit_catchment_lookup(monkeypatch, [27000798])
 
     path = trace_downstream(64.70, -21.60)
 

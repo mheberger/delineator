@@ -13,6 +13,11 @@ from delineator.settings import DelineatorConfig, _require_pyarrow
 
 logger = logging.getLogger(__name__)
 
+# The WGS84 ellipsoid, for pixel_area(): equatorial radius in meters, and
+# the square of its eccentricity
+_WGS84_A = 6378137.0
+_WGS84_E2 = 6.69437999014e-3
+
 
 def _validate_outlet_coordinates(lat: float, lng: float) -> tuple[float, float]:
     """
@@ -426,12 +431,22 @@ def pixel_area(latitude: float, lat_resolution: float, lon_resolution: float | N
     """
     Calculate the area of a pixel on the Earth's surface in EPSG:4326.
 
-    Python port from the Climate Data Toolbox for Matlab.
+    The pixel is measured on the WGS84 ellipsoid, as MERIT Hydro measures the
+    cells it sums into its upstream drainage area (``upa``). Its height is the
+    meridional radius of curvature times the pixel's latitude span, and its
+    width the radius of its circle of latitude times its longitude span, both
+    taken at the pixel's center. For pixels as small as MERIT's, this is the
+    exact area to about one part in 10¹⁰.
+
+    Up to delineator 3.0.0, this used the geocentric radius for both sides,
+    which overstated a pixel's area by 0.67% at the equator and understated
+    it by 0.8% at 60°. Near the equator, a stream draining 24.9 km² then
+    appeared to drain more than MERIT-Basins' 25 km² reach threshold.
 
     Parameters
     ----------
     latitude : float
-        Latitude of the pixel, in decimal degrees.
+        Latitude of the pixel's center, in decimal degrees.
     lat_resolution : float
         Pixel height (latitude resolution), in degrees.
     lon_resolution : float or None
@@ -448,16 +463,15 @@ def pixel_area(latitude: float, lat_resolution: float, lon_resolution: float | N
     if lon_resolution is None:
         lon_resolution = lat_resolution
 
-    # Calculate the Earth's radius at each latitude
-    R = earth_radius(lat=latitude)
+    phi = np.deg2rad(latitude)
+    w = 1 - _WGS84_E2 * np.sin(phi) ** 2
+    meridional_radius = _WGS84_A * (1 - _WGS84_E2) / w ** 1.5  # in meters
+    prime_vertical_radius = _WGS84_A / np.sqrt(w)  # in meters
 
-    # Calculate dy and dx
-    dy = lat_resolution * np.pi / 180 * R  # in meters
-    dx = lon_resolution * np.pi / 180 * R * np.cos(np.deg2rad(latitude))  # in meters
+    dy = np.deg2rad(lat_resolution) * meridional_radius
+    dx = np.deg2rad(lon_resolution) * prime_vertical_radius * np.cos(phi)
 
-    # Calculate the area of each pixel
-    pixel_area = np.abs(dx * dy) / 1e6  # convert from square meters to square kilometers
-
-    return pixel_area
+    # Convert from square meters to square kilometers
+    return np.abs(dx * dy) / 1e6
 
 

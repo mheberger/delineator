@@ -228,6 +228,26 @@ def test_split_catchment_on_mainstem():
     assert home.geometry.buffer(0.001).contains(Point(split.lng, split.lat))
 
 
+# The middle vertex of the reach of unit catchment 27000004, a headwater
+# catchment: no other unit catchment drains into it
+HEADWATER_COMID = 27000004
+HEADWATER_OUTLET = (65.9675, -22.660833)
+
+
+def test_split_catchment_on_a_headwater_reach():
+    """
+    In a headwater unit catchment, an outlet on the reach is on the mainstem too.
+
+    Nothing flows in from upstream, so the outlet's drainage area decides it,
+    against the 25 km² where MERIT-Basins starts a reach.
+    """
+    split = split_catchment(HEADWATER_COMID, *HEADWATER_OUTLET)
+
+    assert split is not None
+    assert (split.lat, split.lng) == pytest.approx(HEADWATER_OUTLET, abs=1e-6)
+    assert split.on_mainstem is True
+
+
 def test_split_catchment_off_mainstem():
     """A point on a tributary in its unit catchment is off the reach."""
     config = DelineatorConfig(stream_threshold_km2=1.0)

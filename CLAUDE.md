@@ -161,13 +161,19 @@ Pipeline steps in `core.delineate`:
    the outlet using raster methods (`merit_detailed._split_catchment`, backed by
    `pysheds` + the flowdir/accum rasters). This is also where pour-point **snapping**
    happens, gated by `config.stream_threshold_km2` (used as given; if no cell in the
-   home catchment exceeds it, snapping fails with a warning). When the snap threshold is
-   below `constants.MERIT_REACH_THRESHOLD_KM2` (25 km², the dataset's reach threshold),
-   or snapping is off, `merit_detailed._is_on_mainstem` checks the outlet cell's
-   accumulation against that reach threshold; a point snapped at ≥ 25 km² is on the
-   reach by construction, so the check is skipped. Below the reach threshold,
-   the outlet is off the reach, so no upstream catchment drains to it and the watershed
-   is just the split.
+   home catchment exceeds it, snapping fails with a warning). Then
+   `merit_detailed._is_on_mainstem` decides whether the upstream catchments drain to the
+   outlet. Where any do (`has_inflow`), it's a connectivity test, never an area test:
+   the outlet cell's accumulation (upstream pixel count) minus the split's cell count is
+   the inflow from outside the home catchment, 0 for an outlet off the reach and at
+   least 25 km² on it; the cut is at 12.5 km². If no inflow reaches the outlet, the
+   watershed is just the split. 3.0.0 compared drainage areas with
+   `constants.MERIT_REACH_THRESHOLD_KM2` (25 km²) instead, and skipped the check for
+   snap thresholds ≥ 25 km². Near the equator its pixel areas were 0.67% too big, so
+   off-reach tributaries draining 24.83–25 km² got the upstream catchments attached
+   across dry land (Borneo, COMID 52015817). Don't reintroduce an area test there. In a
+   headwater catchment (no inflow) the area test only sets `on_mainstem` for
+   `building_blocks.split_catchment`, which upstream-delineator uses to cut reaches.
 5. Fetch upstream geometries by aggregation level and `unary_union` them
    (`queries.get_upstream_geometries`), splicing in the split home catchment.
 6. Optional hole-filling (`util._close_holes`), simplify, `clean` (buffer/unbuffer),
@@ -178,8 +184,10 @@ Pipeline steps in `core.delineate`:
 returns one GeoDataFrame (or `None`, same no-raise rule) of the flow path from a point
 to the river mouth or inland sink, one row per segment, lines drawn in flow order.
 In high-res mode it first walks the D8 flowdir raster from the point
-(`merit_detailed._trace_flow_path`, windowed reads) until a cell drains ≥ 25 km², which
-puts it on a reach; then it follows `rivers.nextdownid` with a recursive CTE
+(`merit_detailed._trace_flow_path`, windowed reads) until a cell center is on the
+reach of its unit catchment (`core._CatchmentReaches` looks up the catchment and its
+reach once, and reuses them while the walk stays inside); then it follows
+`rivers.nextdownid` with a recursive CTE
 (`queries.get_downstream_reaches`). `rivers.comid` is the table's `INTEGER PRIMARY KEY`,
 so the downstream walk needs no extra index. As on the Global Watersheds web app, a
 flow path is an alternative to a watershed, never added to one: `delineate --flowpath`
@@ -241,4 +249,8 @@ what forces a `DATA_DIR_NAME` bump and a new `HASHES` block.
   (`util._get_polygon_area`) come from a Lambert azimuthal equal-area projection on
   WGS84, centered on the polygon; on MERIT's short pixel edges they match
   `Geod.geometry_area_perimeter` and are a little faster for real watersheds.
+- The accumulation rasters count upstream pixels (the cell included); `util.pixel_area`
+  turns a count into km² with the cell's area on the WGS84 ellipsoid. That matches
+  MERIT-Basins' `uparea` to within 0.01% (median, checked at 3°, 40° and 65°). The
+  geocentric-radius formula it replaced was +0.67% off at the equator, −1% at 65°.
 - Private helpers are underscore-prefixed and imported across modules by name.

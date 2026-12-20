@@ -15,6 +15,7 @@ import requests
 import shapely
 
 import delineator.core
+from delineator import merit_detailed
 from delineator.data import _find_data_file
 from delineator.queries import get_upstream_comids
 from delineator.util import write_outputs
@@ -195,6 +196,53 @@ def test_delineate_tributary_outlet_excludes_upstream_catchments(tmp_path, snapp
     assert watershed_gdf is not None
     assert watershed_gdf.iloc[0]["area_km2"] == pytest.approx(21.6, abs=2)
     assert rivers_gdf is None
+
+
+def test_delineate_tributary_outlet_does_not_depend_on_pixel_areas(tmp_path, monkeypatch):
+    """
+    Whether the upstream catchments drain to an outlet doesn't depend on the computed drainage area.
+
+    Regression test for a bug in 3.0.0. Near the equator, its pixel areas
+    were 0.67% too large, so a tributary draining 24.9 km² appeared to drain
+    the 25 km² where MERIT-Basins starts a reach. With the default settings,
+    an outlet snapped onto the tributary was taken to be on the reach, and
+    the unit catchments upstream were attached across dry land: a
+    MultiPolygon of 465 km² in Borneo (COMID 52015817) instead of 24.9 km².
+    Making every pixel 20% larger does the same to the 21.6 km² tributary
+    here. The watershed must still be the tributary's alone.
+    """
+    real_pixel_area = merit_detailed.pixel_area
+    monkeypatch.setattr(merit_detailed, "pixel_area", lambda *args: 1.2 * real_pixel_area(*args))
+
+    watershed_gdf, _, outlets_gdf = delineate(*TRIBUTARY_OUTLET, DelineatorConfig(output_dir=tmp_path))
+
+    # The outlet snapped onto the tributary, its own cell
+    snapped = outlets_gdf[outlets_gdf["type"] == "snapped"].geometry.iloc[0]
+    assert snapped.distance(shapely.Point(TRIBUTARY_OUTLET[1], TRIBUTARY_OUTLET[0])) < 1 / 1200
+    assert watershed_gdf.iloc[0]["area_km2"] == pytest.approx(21.6, abs=2)
+    # In one piece: a cell joined only at a corner is a part of its own, but it touches the rest
+    parts = shapely.get_parts(watershed_gdf.geometry.iloc[0])
+    largest = max(parts, key=lambda part: part.area)
+    assert all(part.distance(largest) < 1e-9 for part in parts)
+
+
+@pytest.mark.parametrize(("outlet_accum", "split_cells", "has_inflow", "expected"), [
+    # Borneo, COMID 52015817: a tributary that drains only its own unit catchment
+    (2909, 2909, True, False),
+    # Further down the same unit catchment's reach: 51,530 cells flow in from upstream
+    (75387, 23857, True, True),
+    # A few cells that the rasterized catchment polygon and the flow directions disagree on
+    (3000, 2990, True, False),
+    # A headwater catchment, where the drainage area decides: 24.9 and 25.0 km²
+    (2909, 2909, False, False),
+    (2925, 2925, False, True),
+])
+def test_is_on_mainstem(outlet_accum, split_cells, has_inflow, expected):
+    """
+    An outlet is on the reach if the unit catchments upstream drain to it, or in a headwater catchment, if it drains 25 km².
+    """
+    cell_area_km2 = merit_detailed.pixel_area(-0.1, 1 / 1200, 1 / 1200)
+    assert merit_detailed._is_on_mainstem(outlet_accum, split_cells, cell_area_km2, has_inflow) is expected
 
 
 # An outlet on the reach of unit catchment 27001440 (a 46.4 km² watershed). The

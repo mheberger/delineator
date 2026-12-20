@@ -34,8 +34,8 @@ from delineator.data import _find_data_file
 from delineator.util import _validate_outlet_coordinates, _close_holes, _get_polygon_area
 from delineator.spatial import _point_in_polygon_analysis
 from delineator.queries import get_upstream_comids, get_home_unit_catchment_geom_and_area, get_hierarchical_basins, \
-    get_upstream_geometries, get_rivers, get_upstream_area, get_downstream_reaches, _is_coastal_catchment, \
-    _is_sink_catchment
+    get_upstream_geometries, get_rivers, get_upstream_area, get_downstream_reaches, get_reach_geometry, \
+    _is_coastal_catchment, _is_sink_catchment
 from delineator.merit_detailed import _split_catchment, _trace_flow_path
 from delineator.settings import DelineatorConfig
 from delineator.smoothing import _smooth_river_geometry, _smooth_watershed_geometry
@@ -146,6 +146,51 @@ _level_before_verbose: int | None = None
 # trace_downstream's warning when the point has no flow path
 _NO_FLOW_PATH = ("No flow path to trace from this point: the water there flows "
                  "straight into the sea or an inland sink.")
+
+
+class _CatchmentReaches:
+    """
+    The river reach of the unit catchment containing a point, for the raster
+    walk in trace_downstream (``catchment_reach`` in _trace_flow_path).
+
+    The walk asks about every cell it crosses, so the unit catchment and its
+    reach are kept while the cells are inside it. Catchment boundaries run
+    along pixel edges, so a cell center is inside exactly one.
+
+    Attributes
+    ----------
+    comid : int or None
+        The unit catchment of the last point asked about, or None if no unit
+        catchment contains it.
+    """
+
+    def __init__(self, basins_db_conn: sqlite3.Connection, basins_db_path: Path, config: DelineatorConfig):
+        self._conn = basins_db_conn
+        self._db_path = basins_db_path
+        self._config = config
+        self._polygon = None
+        self._reach = None
+        self.comid: int | None = None
+
+    def __call__(self, x: float, y: float) -> BaseGeometry | None:
+        if self._polygon is None or not shapely.contains_xy(self._polygon, x, y):
+            self._look_up(x, y)
+        return self._reach
+
+    def _look_up(self, x: float, y: float) -> None:
+        """Find the unit catchment that contains (x, y), and its reach."""
+        self.comid = _point_in_polygon_analysis(self._conn, Point(x, y), table='l0_basins',
+                                                id_col='comid', search_dist_km=None)
+        self._polygon = self._reach = None
+        if self.comid is None:
+            return
+        self._polygon, _ = get_home_unit_catchment_geom_and_area(self._db_path, self.comid)
+        shapely.prepare(self._polygon)
+        # Coastal and sink catchments have no reach of their own
+        if not (_is_coastal_catchment(self.comid) or _is_sink_catchment(self.comid)):
+            self._reach = get_reach_geometry(self.comid, self._config)
+            if self._reach is not None:
+                shapely.prepare(self._reach)
 
 
 def _handlers_above(log: logging.Logger) -> list[logging.Handler]:
@@ -334,7 +379,8 @@ def delineate(lat: float, lng: float, config: DelineatorConfig | None = None) ->
         # Also reports whether the outlet is on the home catchment's river reach. If it is not (it is on a
         # small tributary within the home catchment), none of the upstream unit catchments drain to it.
         split_catchment_polygon, lat_snapped, lon_snapped, on_mainstem = _split_catchment(
-            megabasin, lat, lng, home_unit_catchment_polygon, config, no_reach=no_reach)
+            megabasin, lat, lng, home_unit_catchment_polygon, config, no_reach=no_reach,
+            has_inflow=not is_singleton)
         if split_catchment_polygon is None:
             return None, None, None
 
@@ -607,27 +653,17 @@ def trace_downstream(lat: float, lng: float, config: DelineatorConfig | None = N
             return None
 
         if config.high_res:
-            walk = _trace_flow_path(megabasin, lat, lng, config)
+            catchment_reach = _CatchmentReaches(basins_db_conn, basins_db_path, config)
+            walk = _trace_flow_path(megabasin, lat, lng, config, catchment_reach)
             if walk is None:
                 return None
             raster_coords, raster_uparea, on_reach = walk
 
             # The raster path joins the reach of the unit catchment its last
-            # cell is in. Usually that is the home catchment. Catchment
-            # boundaries run along pixel edges, so a cell center is inside
-            # exactly one.
-            first_reach = None
-            if on_reach:
-                first_reach = _point_in_polygon_analysis(basins_db_conn, Point(raster_coords[-1]),
-                                                         table='l0_basins', id_col='comid',
-                                                         search_dist_km=None)
-                if first_reach is None:
-                    first_reach = home_unit_catchment
-                if _is_sink_catchment(first_reach):
-                    # The raster path has reached the inland sink where the
-                    # reaches end. A sink catchment has no reach of its own,
-                    # so the path ends here.
-                    first_reach = None
+            # cell is in, usually the home catchment. It ends on no reach at a
+            # river mouth, or at an inland sink: sink catchments, where the
+            # reaches end, have no reach of their own.
+            first_reach = catchment_reach.comid if on_reach else None
         else:
             if _is_coastal_catchment(home_unit_catchment) or _is_sink_catchment(home_unit_catchment):
                 kind = "Coastal" if _is_coastal_catchment(home_unit_catchment) else "Sink"

@@ -173,6 +173,37 @@ def get_downstream_reaches(comid: int, config: DelineatorConfig) -> gpd.GeoDataF
     return gdf.iloc[gdf["comid"].map(position).argsort()].reset_index(drop=True)
 
 
+def get_reach_geometry(comid: int, config: DelineatorConfig) -> LineString | MultiLineString | None:
+    """
+    Get the line of one river reach.
+
+    Parameters
+    ----------
+    comid : int
+        COMID of the reach, which is also the COMID of its unit catchment. The
+        first two digits identify the megabasin.
+    config : DelineatorConfig
+        Configuration used to locate (and, if allowed, download) the river
+        database.
+
+    Returns
+    -------
+    LineString or MultiLineString or None
+        The reach as stored, from its downstream end to its upstream end.
+        Its vertices are the centers of the raster cells it passes through.
+        None if the river database is unavailable or has no reach ``comid``,
+        as for a coastal or sink catchment.
+    """
+    rivers_db_path = _find_data_file(f"rivers{str(comid)[0:2]}.db", config)
+    if rivers_db_path is None:
+        # _find_data_file has already logged a warning
+        return None
+    gdf = gpd.read_file(rivers_db_path, layer="rivers", where=f"comid = {int(comid)}")
+    if gdf.empty:
+        return None
+    return gdf.geometry.iloc[0]
+
+
 def get_hierarchical_basins(conn: sqlite3.Connection, upstream_catchment_list: list[int]) -> dict:
     """
     Group upstream unit catchments into the largest pre-aggregated catchments.

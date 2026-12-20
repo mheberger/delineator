@@ -8,6 +8,7 @@ import math
 from pathlib import Path
 import geopandas as gpd
 import pytest
+from pyproj import Geod
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon
 
 from delineator.constants import KM_PER_DEGREE
@@ -765,19 +766,36 @@ def test_earth_radius():
     assert radii[0] > radii[1] > radii[2]
 
 
+@pytest.mark.parametrize("lat", [0, -0.1, 30, 45, 64.7, -80])
+def test_pixel_area_is_the_area_on_the_wgs84_ellipsoid(lat):
+    """
+    pixel_area matches the area of the same pixel on the WGS84 ellipsoid, as pyproj measures it.
+
+    MERIT Hydro measures its drainage areas on the ellipsoid too. Delineator
+    3.0.0 used the geocentric radius for both sides of the pixel, 0.67% too
+    much at the equator, which put streams draining 24.9 km² over MERIT-Basins'
+    25 km² reach threshold.
+    """
+    res = 1 / 1200  # MERIT Hydro's 3 arcseconds
+    lons = [0, res, res, 0]
+    lats = [lat - res / 2, lat - res / 2, lat + res / 2, lat + res / 2]
+    geod_km2 = abs(Geod(ellps="WGS84").polygon_area_perimeter(lons, lats)[0]) / 1e6
+
+    assert pixel_area(lat, res, res) == pytest.approx(geod_km2, rel=1e-6)
+
+
 def test_pixel_area():
     """
     pixel_area gives a pixel's area in km², and shrinks with cos(latitude).
 
     With no longitude resolution, the pixel is square. At the equator, a
-    3-arcsecond MERIT pixel is about 92.8 m on a side.
+    3-arcsecond MERIT pixel is about 92.8 m wide and 92.1 m tall.
     """
     res = 1 / 1200  # MERIT Hydro's 3 arcseconds
-    side_km = res * math.pi / 180 * 6378.137
 
-    assert pixel_area(0, res, None) == pytest.approx(side_km ** 2)
+    assert pixel_area(0, res, None) == pytest.approx(0.0928 * 0.0921, rel=1e-3)
     assert pixel_area(0, res, None) == pixel_area(0, res, res)
     assert pixel_area(0, res, 2 * res) == pytest.approx(2 * pixel_area(0, res, None))
-    # The radius at 60° is a little shorter than at the equator
-    assert pixel_area(60, res, None) == pytest.approx(0.5 * pixel_area(0, res, None), rel=0.01)
+    # Half as wide at 60°, and the ellipsoid's radii of curvature are about 1% longer there
+    assert pixel_area(60, res, None) == pytest.approx(0.505 * pixel_area(0, res, None), rel=0.001)
     assert pixel_area(-60, res, None) == pytest.approx(pixel_area(60, res, None))

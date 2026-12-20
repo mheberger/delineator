@@ -16,11 +16,12 @@ import pytest
 import rasterio
 from shapely.geometry import Point
 
-from delineator import trace_downstream, write_outputs
+from delineator import merit_detailed, trace_downstream, write_outputs
 from delineator.constants import FDIR_RIVER_MOUTH, MERIT_REACH_THRESHOLD_KM2
+from delineator.core import _CatchmentReaches
 from delineator.data import _find_data_file
 from delineator.merit_detailed import _trace_flow_path
-from delineator.queries import get_downstream_comids
+from delineator.queries import get_downstream_comids, get_reach_geometry
 from delineator.settings import DelineatorConfig
 
 # Nordhura River at Stekkur. The point is 0.3 km off the river: its flow
@@ -41,12 +42,27 @@ OFFSHORE = (64.5, -24.5)
 # drains straight into the sea.
 NEAR_SHORE = (65.0, -22.9)
 
+# A cell center 12 cells up a 21.6 km² tributary in unit catchment 27000373,
+# about 1 km from where it joins the catchment's reach. It drains 20.7 km².
+# The two unit catchments upstream flow into the reach above the confluence
+# (see test_core.TRIBUTARY_OUTLET).
+TRIBUTARY = (65.745, -22.299167)
+
 # The pixel size of the MERIT rasters, 3 arcseconds
 PIXEL_DEG = 1 / 1200
 
 
 def _rivers_db():
     return _find_data_file("rivers27.db", DelineatorConfig())
+
+
+@pytest.fixture
+def catchment_reach():
+    """The reach lookup that trace_downstream gives the raster walk, on the bundled Iceland data."""
+    config = DelineatorConfig()
+    basins_db = _find_data_file("basins27.db", config)
+    with closing(sqlite3.connect(basins_db)) as conn:
+        yield _CatchmentReaches(conn, basins_db, config)
 
 
 def _nextdownid(comid):
@@ -80,14 +96,16 @@ def test_get_downstream_comids_returns_empty_list_for_unknown_comid():
 
 # ── _trace_flow_path ──────────────────────────────
 
-def test_trace_flow_path_stops_at_the_first_cell_on_a_reach():
+def test_trace_flow_path_stops_at_the_first_cell_on_a_reach(catchment_reach):
     """
-    The raster walk steps from cell to neighboring cell and stops at the first one that drains 25 km² or more.
+    The raster walk steps from cell to neighboring cell and stops at the first one on a river reach.
 
     The path starts at the point itself, then visits cell centers. Each step
-    moves one cell, to one of the eight neighbors.
+    moves one cell, to one of the eight neighbors. The last cell's center is
+    a vertex of the reach of its unit catchment, which drains more than the
+    25 km² where MERIT-Basins starts a reach.
     """
-    coords, uparea_km2, on_reach = _trace_flow_path(27, *STEKKUR, DelineatorConfig())
+    coords, uparea_km2, on_reach = _trace_flow_path(27, *STEKKUR, DelineatorConfig(), catchment_reach)
 
     assert on_reach is True
     assert uparea_km2 >= MERIT_REACH_THRESHOLD_KM2
@@ -95,13 +113,47 @@ def test_trace_flow_path_stops_at_the_first_cell_on_a_reach():
     assert len(coords) == 6
     for (x1, y1), (x2, y2) in pairwise(coords[1:]):
         assert 0 < max(abs(x2 - x1), abs(y2 - y1)) <= PIXEL_DEG * 1.0001
+    assert catchment_reach.comid == 27000798
+    reach = get_reach_geometry(27000798, DelineatorConfig())
+    assert min(Point(v).distance(Point(coords[-1])) for v in reach.coords) < 1e-9
+    # The cell before it is not on the reach
+    assert reach.distance(Point(coords[-2])) > PIXEL_DEG / 2
 
 
-def test_trace_flow_path_ends_at_a_river_mouth():
+def test_trace_flow_path_ignores_streams_that_drain_25_km2_but_have_no_reach(monkeypatch, catchment_reach):
+    """
+    The walk stops on a river reach, not at the first cell computed to drain 25 km².
+
+    Delineator 3.0.0 stopped at the first cell it computed to drain 25 km².
+    Near the equator, where its pixel areas were 0.67% too large, that could
+    be a cell on a stream draining 24.9 km² that no reach follows, and the
+    path then jumped across land to the reach. Making every pixel 25% larger
+    does the same here: 3.0.0 stopped at TRIBUTARY's own cell, which drains
+    20.7 km², and drew a straight line 1 km long to the reach. The walk must
+    follow the tributary, one cell at a time, to its confluence with the reach.
+    """
+    real_pixel_area = merit_detailed.pixel_area
+    monkeypatch.setattr(merit_detailed, "pixel_area", lambda *args: 1.25 * real_pixel_area(*args))
+
+    coords, uparea_km2, on_reach = _trace_flow_path(27, *TRIBUTARY, DelineatorConfig(), catchment_reach)
+
+    assert on_reach is True
+    assert catchment_reach.comid == 27000373
+    assert len(coords) > 12
+    for (x1, y1), (x2, y2) in pairwise(coords[1:]):
+        assert 0 < max(abs(x2 - x1), abs(y2 - y1)) <= PIXEL_DEG * 1.0001
+    reach = get_reach_geometry(27000373, DelineatorConfig())
+    assert reach.distance(Point(coords[-1])) < 1e-9
+    assert all(reach.distance(Point(xy)) > PIXEL_DEG / 2 for xy in coords[1:-1])
+    # The confluence drains the tributary and the unit catchments upstream
+    assert uparea_km2 / 1.25 > 59
+
+
+def test_trace_flow_path_ends_at_a_river_mouth(catchment_reach):
     """
     From a slope that drains straight into the sea, the walk ends on a river mouth cell, not on a reach.
     """
-    coords, uparea_km2, on_reach = _trace_flow_path(27, *SEASIDE, DelineatorConfig())
+    coords, uparea_km2, on_reach = _trace_flow_path(27, *SEASIDE, DelineatorConfig(), catchment_reach)
 
     assert on_reach is False
     assert uparea_km2 < MERIT_REACH_THRESHOLD_KM2
@@ -110,10 +162,10 @@ def test_trace_flow_path_ends_at_a_river_mouth():
         assert next(src.sample([(last_x, last_y)]))[0] == FDIR_RIVER_MOUTH
 
 
-def test_trace_flow_path_returns_none_far_offshore(caplog):
+def test_trace_flow_path_returns_none_far_offshore(caplog, catchment_reach):
     """With no land within search_dist of the point, the walk returns None and says why."""
     with caplog.at_level(logging.WARNING):
-        assert _trace_flow_path(27, *OFFSHORE, DelineatorConfig()) is None
+        assert _trace_flow_path(27, *OFFSHORE, DelineatorConfig(), catchment_reach) is None
     assert "No land in the flow direction raster" in caplog.text
 
 
@@ -221,7 +273,7 @@ def test_trace_downstream_returns_none_when_there_is_no_path(point, message, cap
     assert message in caplog.text
 
 
-def test_trace_downstream_from_a_river_mouth_center_rounded_to_6_decimals_has_no_path(caplog):
+def test_trace_downstream_from_a_river_mouth_center_rounded_to_6_decimals_has_no_path(caplog, catchment_reach):
     """
     From a point a fraction of a micro-degree from the center of a river mouth cell, there is no path.
 
@@ -231,7 +283,7 @@ def test_trace_downstream_from_a_river_mouth_center_rounded_to_6_decimals_has_no
     returned it as a LINESTRING EMPTY, which the web app can't zoom to. It now
     says there is no path, as it does from the center itself.
     """
-    coords, _, _ = _trace_flow_path(27, *SEASIDE, DelineatorConfig())
+    coords, _, _ = _trace_flow_path(27, *SEASIDE, DelineatorConfig(), catchment_reach)
     x, y = coords[-1]
     lat, lng = round(y, 6), round(x, 6)
     assert (lng, lat) != (x, y)

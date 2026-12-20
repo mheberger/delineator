@@ -4,12 +4,14 @@ but only inside of a *single* unit catchment.
 """
 import os
 import logging
+from collections.abc import Callable
 import numpy as np
 import rasterio
+import shapely
 from numpy import floor, ceil
 from pysheds.grid import Grid
 from rasterio.windows import Window
-from shapely.geometry import Point, Polygon, MultiPolygon, shape
+from shapely.geometry import LineString, MultiLineString, Point, Polygon, MultiPolygon, shape
 from shapely import wkb
 
 from delineator.constants import DIRMAP, EARTH_RADIUS_KM, MERIT_REACH_THRESHOLD_KM2, FDIR_NODATA
@@ -161,45 +163,72 @@ def _outlet_cell(grid: Grid, shape: tuple[int, int], lat: float, lng: float) -> 
     return row, col
 
 
-def _is_on_mainstem(grid: Grid, acc, lat: float, lng: float) -> bool:
+# An outlet on the reach of a unit catchment that others drain into receives
+# the flow of at least one of them, and each drains at least
+# MERIT_REACH_THRESHOLD_KM2 at its outlet. An outlet off the reach receives
+# none. _is_on_mainstem() draws the line halfway, which leaves a wide margin
+# for cells where the rasterized catchment polygon and the flow directions
+# disagree.
+_MIN_INFLOW_KM2 = MERIT_REACH_THRESHOLD_KM2 / 2
+
+
+def _is_on_mainstem(outlet_accum: float, split_cells: int, cell_area_km2: float,
+                    has_inflow: bool) -> bool:
     """
     Decide whether the outlet is on its unit catchment's river reach, and so
     receives the flow from every upstream unit catchment.
 
-    MERIT-Basins defines a river reach wherever the drainage area exceeds
+    MERIT-Basins draws a river reach wherever the drainage area reaches
     MERIT_REACH_THRESHOLD_KM2 (25 km²), and gives each reach its own unit
     catchment, which begins at the confluence at the reach's upstream end.
-    Upstream unit catchments therefore drain into the home catchment at a
-    single point on its reach. Inside the home catchment, a cell that drains
-    at least the threshold is on that reach, below the inflow point. A cell
-    that drains less is on a side channel that no upstream catchment feeds.
+    The unit catchments upstream therefore drain into the home catchment at
+    one point on its reach, and their flow reaches the outlet only if the
+    outlet is on the reach.
+
+    Where unit catchments drain into the home catchment, the test is whether
+    their flow reaches the outlet, not how much area it drains. The
+    accumulation raster counts every cell that drains to the outlet, wherever
+    it is, and the split counts those inside the home catchment. An outlet off
+    the reach drains only cells inside the home catchment, so the two counts
+    agree. An outlet on the reach also drains the unit catchments upstream, at
+    least 25 km² more. Comparing drainage areas with the 25 km² threshold
+    instead, as delineator 3.0.0 did, puts an off-reach stream draining just
+    under 25 km² on the wrong side of it whenever the drainage area is a
+    fraction of a percent off, and then attaches the upstream catchments
+    across dry land.
+
+    A headwater unit catchment has nothing upstream, so the counts always
+    agree. There the outlet is on the reach if it drains at least the reach
+    threshold. That doesn't change the watershed, which is the split either
+    way, but it tells callers of building_blocks.split_catchment whether the
+    outlet is on the reach.
 
     Note: I chose to use a single set of accumulation rasters for delineator,
     the version with the number of upstream pixels. The upstream *area* rasters
-    are much larger files. So we use the function `pixelarea()` to find the
+    are much larger files. So we use the function `pixel_area()` to find the
     local area of each cell, which should not change too much over the relatively
     small area of a unit catchment.
 
     Parameters
     ----------
-    grid : pysheds Grid
-        Windowed grid over the home unit catchment.
-    acc : pysheds Raster
-        Flow accumulation (upstream pixel count) over the window, masked to
-        the home catchment (zero outside).
-    lat, lng : float
-        Outlet coordinates, as passed to grid.catchment with snap='center'.
+    outlet_accum : float
+        Flow accumulation (upstream pixel count) of the outlet cell, from the
+        accumulation raster, which counts the cell itself.
+    split_cells : int
+        Number of cells in the split: the cells of the home unit catchment
+        that drain to the outlet, the outlet included.
+    cell_area_km2 : float
+        Area of a cell at the outlet, in km².
+    has_inflow : bool
+        True if any unit catchment drains into the home catchment.
     """
-    cell = _outlet_cell(grid, acc.shape, lat, lng)
-    if cell is None:
-        return False
-    row, col = cell
-    cell_area_km2 = float(pixel_area(lat, abs(acc.affine.e), abs(acc.affine.a)))
-    return float(acc[row, col]) * cell_area_km2 >= MERIT_REACH_THRESHOLD_KM2
+    if has_inflow:
+        return bool((outlet_accum - split_cells) * cell_area_km2 >= _MIN_INFLOW_KM2)
+    return bool(outlet_accum * cell_area_km2 >= MERIT_REACH_THRESHOLD_KM2)
 
 
 def _split_catchment(basin: int, lat: float, lng: float, catchment_poly: Polygon | MultiPolygon,
-                     config: DelineatorConfig, no_reach: bool = False) -> \
+                     config: DelineatorConfig, no_reach: bool = False, has_inflow: bool = True) -> \
         tuple[Polygon | MultiPolygon | None, float | None, float | None, bool | None]:
     """
     Performs the detailed pixel-scale raster-based delineation for a watershed.
@@ -229,6 +258,9 @@ def _split_catchment(basin: int, lat: float, lng: float, catchment_poly: Polygon
         if snapping finds no stream cell within ``config.search_dist``, the
         outlet snaps instead to the cell that drains the most within that
         distance.
+    has_inflow : bool
+        True if any unit catchment drains into this one. It decides how
+        ``on_mainstem`` is found; see _is_on_mainstem.
 
     Returns
     -------
@@ -240,7 +272,8 @@ def _split_catchment(basin: int, lat: float, lng: float, catchment_poly: Polygon
         longitude of the outlet, snapped to the river centerline in the accumulation raster
     on_mainstem : bool
         True if the outlet is on the home catchment's river reach, so every
-        upstream unit catchment drains to it; see _is_on_mainstem.
+        upstream unit catchment drains to it; see _is_on_mainstem. None if
+        the raster delineation failed.
 
     """
 
@@ -445,26 +478,32 @@ def _split_catchment(basin: int, lat: float, lng: float, catchment_poly: Polygon
             )
             return None, None, None, None
 
-    # Does the flow from the upstream unit catchments reach this outlet?
-    # A point snapped with a threshold of at least the reach threshold already
-    # drains more than that, so it is on the reach by construction. Otherwise
-    # (a lower threshold, or snapping off) check the outlet cell.
-    if config.snapping and config.stream_threshold_km2 >= MERIT_REACH_THRESHOLD_KM2:
-        on_mainstem = True
-    else:
-        on_mainstem = _is_on_mainstem(grid, acc, lat_snap, lng_snap)
+    # The outlet cell's flow accumulation, for the mainstem test below. Read it
+    # now: clipping the grid to the split moves its origin. A snapped outlet
+    # is always inside the window, as is one given with snapping off (checked
+    # above).
+    cell = _outlet_cell(grid, acc.shape, lat_snap, lng_snap)
+    outlet_accum = 0.0 if cell is None else float(acc[cell])
+    cell_area_km2 = float(pixel_area(lat_snap, abs(acc.affine.e), abs(acc.affine.a)))
 
     # Finally, here is the raster based watershed delineation with pysheds!
     logger.info("Splitting home unit catchment")
     try:
         catch = grid.catchment(fdir=fdir, x=lng_snap, y=lat_snap, dirmap=DIRMAP,
                                xytype='coordinate', recursionlimit=15000, snap='center')
+        split_cells = int(np.count_nonzero(catch))
         # Clip the bounding box to the catchment
         grid.clip_to(catch)
         clipped_catch = grid.view(catch, dtype=np.uint8)
     except Exception as e:
         logger.error(f"ERROR: something went wrong during pysheds grid.catchment(). Error: {e}")
-        return None, lat_snap, lng_snap, on_mainstem
+        return None, lat_snap, lng_snap, None
+
+    # Does the flow from the upstream unit catchments reach this outlet? A
+    # unit catchment with no river reach has none to be on.
+    on_mainstem = (not no_reach) and _is_on_mainstem(outlet_accum, split_cells, cell_area_km2, has_inflow)
+    logger.info(f"The outlet drains {outlet_accum:.0f} cells, {split_cells} of them in its unit "
+                f"catchment; on the river reach: {on_mainstem}")
 
     # Convert high-precision raster subcatchment to a polygon using pysheds method .polygonize()
     logger.info("Convert split catchment raster to polygon")
@@ -498,17 +537,25 @@ class _RasterWindow:
         return 0 <= row - self.row0 < nrows and 0 <= col - self.col0 < ncols
 
 
-def _trace_flow_path(basin: int, lat: float, lng: float, config: DelineatorConfig) -> \
+def _trace_flow_path(basin: int, lat: float, lng: float, config: DelineatorConfig,
+                     catchment_reach: Callable[[float, float], LineString | MultiLineString | None]) -> \
         tuple[list[tuple[float, float]], float, bool] | None:
     """
     Follow the flow direction raster downstream from a point, one cell at a
     time, until the path reaches a river reach, a river mouth, or an inland sink.
 
-    MERIT-Basins draws a river reach wherever the drainage area reaches
-    MERIT_REACH_THRESHOLD_KM2 (25 km²), so the walk stops at the first cell
-    that drains at least that much: that cell is on a reach, and the river
-    network carries the path on from there (see core.trace_downstream). The
-    reach vertices lie on raster cell centers, so the two meet exactly.
+    The walk stops at the first cell on the river reach of the unit catchment
+    the cell is in, and the river network carries the path on from there (see
+    core.trace_downstream). MERIT-Basins draws its reaches through the centers
+    of the raster cells they cross, one vertex per cell, so a cell is on the
+    reach if the reach passes through its center, and the two paths meet
+    exactly.
+
+    Delineator 3.0.0 stopped instead at the first cell that drains
+    MERIT_REACH_THRESHOLD_KM2 (25 km²), where MERIT-Basins starts a reach.
+    Near the equator, where its pixel areas were 0.67% too large, that could
+    be a cell on a stream draining 24.9 km², which no reach follows, and the
+    path then jumped across land to the nearest point on the reach.
 
     The rasters are read in windows around the current cell, so a long path
     costs a few small reads, never the whole raster.
@@ -521,6 +568,11 @@ def _trace_flow_path(basin: int, lat: float, lng: float, config: DelineatorConfi
         The starting point, in decimal degrees.
     config : DelineatorConfig
         Used to locate the rasters, and for ``search_dist``.
+    catchment_reach : callable
+        ``catchment_reach(x, y)`` returns the river reach of the unit
+        catchment that contains the point (x, y), or None if that catchment
+        has no reach (a coastal or sink catchment) or no catchment contains
+        the point. It is called with the center of every cell on the path.
 
     Returns
     -------
@@ -549,6 +601,12 @@ def _trace_flow_path(basin: int, lat: float, lng: float, config: DelineatorConfi
         T = fdir_src.transform
         n_rows, n_cols = fdir_src.height, fdir_src.width
         pixel_h, pixel_w = abs(T.e), abs(T.a)
+        # A reach through a cell passes through its center. It passes at
+        # least 0.7 pixels from the centers of the cells beside it, the
+        # distance from a diagonal step to the centers of the other two cells
+        # of its 2 x 2 block. A quarter pixel tells the two apart, and
+        # allows for rounding in the stored vertices.
+        on_reach_deg = min(pixel_h, pixel_w) / 4
 
         def cell_of(y: float, x: float) -> tuple[int, int]:
             return int(floor((y - T.f) / T.e)), int(floor((x - T.c) / T.a))
@@ -600,9 +658,10 @@ def _trace_flow_path(basin: int, lat: float, lng: float, config: DelineatorConfi
             y = T.f + (row + 0.5) * T.e
             coords.append((x, y))
 
-            # The accumulation raster counts upstream pixels; see _is_on_mainstem
+            # The accumulation raster counts upstream pixels
             uparea_km2 = float(win.acc[r, c]) * float(pixel_area(y, pixel_h, pixel_w))
-            if uparea_km2 >= MERIT_REACH_THRESHOLD_KM2:
+            reach = catchment_reach(x, y)
+            if reach is not None and shapely.dwithin(reach, Point(x, y), on_reach_deg):
                 # The point's own cell is on the reach: start at the cell
                 # center, on the reach, rather than with a stub from the point
                 if len(visited) == 1:

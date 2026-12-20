@@ -20,6 +20,56 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   the unit catchments upstream of it make the watershed `delineate()`
   returns, to within 0.01 km² on the test outlet's 493 km².
 
+### Fixed
+
+- Near the equator, `delineate()` could give an outlet on a small tributary
+  the unit catchments upstream of its own, which drain to the main river and
+  not to the tributary. The watershed came back in pieces, far too large. In
+  Borneo, at -0.10200, 112.09767 (unit catchment 52015817), 3.0.0 returned a
+  465.4 km² MultiPolygon with a 4 km gap, where the tributary drains 24.9 km².
+  It had two causes:
+  - `util.pixel_area` measured pixels with the geocentric radius, which made
+    them 0.67% too large at the equator (and 0.8% too small at 60°). Cells on
+    streams draining 24.83–25 km² then appeared to drain the 25 km² where
+    MERIT-Basins starts a river reach. Pixels are now measured on the WGS84
+    ellipsoid, as MERIT Hydro measures them: pixel counts times these areas
+    match the rivers' `uparea` to within 0.01% (median) at 3°, 40° and 65°.
+    This moves snapping slightly everywhere: a stream threshold of 25 km² is
+    now 0.67% more pixels at the equator, and up to 1.1% fewer at 70°. From
+    the Borneo point, the default settings now snap onto the main river,
+    0.35 km away, and return its 629.5 km² watershed, in one piece.
+  - Whether the unit catchments upstream drain to the outlet was decided by
+    comparing its drainage area with 25 km², and with the default stream
+    threshold of 25 km² it wasn't checked at all. It is now decided by
+    whether their flow reaches the outlet: the outlet's upstream pixel count
+    from the accumulation raster, less the cells of the split home catchment
+    that drain to it, is the flow from outside the home catchment. That is 0
+    for an outlet off the reach and at least 25 km² on it. The test no
+    longer depends on pixel areas, and costs one count. With a 5 km²
+    threshold, the Borneo point returns the tributary's 24.8 km².
+    `building_blocks.split_catchment()` uses the same test for
+    `on_mainstem`. In a headwater unit catchment, which nothing drains into,
+    `on_mainstem` still compares the drainage area with 25 km²; there it
+    doesn't change the watershed.
+
+  About 0.35% of the unit catchments with inflow in tropical megabasins hold
+  such a tributary. At 124 of them, in seven megabasins, 3.0.0 returned
+  watersheds 3 to 74 times the area that drains to the outlet (31 of them in
+  pieces); delineator now matches it to within 0.2%, with the default
+  settings and with snapping off. In 9 of those, a point snapped with the
+  corrected pixel areas still landed on a stream draining just over 25 km²
+  that no reach follows; the new test caught them all. On 660 random outlets
+  in 11 megabasins from 12° S to 72° N, the only watershed that changed was
+  one that 3.0.0 got wrong the same way. Off the reach, the flow from
+  outside the home catchment was exactly 0 pixels every time; on it, at
+  least 53 km².
+- `trace_downstream()` ended its raster walk at the first cell it computed
+  to drain 25 km². Near the equator, that could be a cell on a tributary that
+  no reach follows, and the path then jumped across land to the nearest point
+  on the reach. The walk now ends at the first cell on the reach of its unit
+  catchment: MERIT-Basins draws each reach through the centers of the cells
+  it crosses.
+
 
 ## [3.0.0] - 2026-12-12
 
