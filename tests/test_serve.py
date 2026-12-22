@@ -9,9 +9,12 @@ flow path downstream from it.
 
 import importlib
 import logging
+import sqlite3
 
 import pytest
 from shapely.geometry import shape
+
+from delineator import core
 
 # The module, not the serve() function that delineator/__init__.py exports
 # under the same name
@@ -93,6 +96,26 @@ def test_flowpath_endpoint_offshore_is_a_422_error(client):
 
     assert resp.status_code == 422
     assert "Could not trace a flow path" in resp.get_json()["error"]
+
+
+@pytest.mark.parametrize(("endpoint", "function"), [("/delineate", "_delineate_in_megabasin"),
+                                                    ("/flowpath", "_trace_downstream_in_megabasin")])
+def test_endpoints_point_to_the_console_when_a_data_file_cant_be_read(client, monkeypatch, endpoint, function):
+    """
+    A damaged data file is a 422 error on the page that says to look in the server's console.
+
+    delineate() and trace_downstream() log the reason there and return None,
+    the same as for a point over the ocean, so the page can't tell which it was.
+    """
+    def fail(*args):
+        raise sqlite3.DatabaseError("database disk image is malformed")
+
+    monkeypatch.setattr(core, function, fail)
+
+    resp = client.post(endpoint, json=STEKKUR)
+
+    assert resp.status_code == 422
+    assert "server's console" in resp.get_json()["error"]
 
 
 @pytest.mark.parametrize("endpoint", ["/delineate", "/flowpath"])

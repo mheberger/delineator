@@ -17,6 +17,8 @@ logger = logging.getLogger(__name__)
 # as watershed_<id>.gpkg, so they are rejected on every platform: a CSV
 # should work the same everywhere. (On Windows, a colon doesn't fail: it
 # writes the file to an NTFS alternate data stream, which looks empty.)
+# util.write_outputs checks its id and name with it too, and the command
+# line the name in `delineate -o`.
 _BAD_ID_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _BAD_ID_CHARS_TEXT = '< > : " / \\ | ? *'
 

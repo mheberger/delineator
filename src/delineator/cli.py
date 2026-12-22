@@ -10,7 +10,7 @@ from delineator.core import delineate, downloader, trace_downstream
 from delineator.settings import DelineatorConfig, _resolve_default_data_dir
 from delineator.util import write_outputs
 from delineator.constants import DATA_DIR_NAME, VALID_MEGABASINS
-from delineator.validation import _read_outlets_csv, _validate_and_normalize_df
+from delineator.validation import _BAD_ID_CHARS, _BAD_ID_CHARS_TEXT, _read_outlets_csv, _validate_and_normalize_df
 from delineator.serve import serve
 
 logger = logging.getLogger(__name__)
@@ -60,6 +60,10 @@ def _split_output_file(output_file: str, output_format: str | None) -> tuple[Pat
     if output_file.rstrip().endswith(("/", "\\")) or path.is_dir():
         raise click.BadParameter(f"{output_file} is a folder. Give a file name, as in "
                                  f"{path / 'watershed.gpkg'}, or use --output-dir.", param_hint="'--output'")
+    if _BAD_ID_CHARS.search(path.name):
+        # On Windows, a colon would write the outputs where they can't be seen (see validation.py)
+        raise click.BadParameter(f"{path.name} can't be a file name: it can't contain {_BAD_ID_CHARS_TEXT} "
+                                 "or control characters.", param_hint="'--output'")
 
     extension = path.suffix.lower().lstrip(".")
     if extension in _OUTPUT_EXTENSIONS:

@@ -5,13 +5,19 @@ from pathlib import Path
 import numpy as np
 from pyproj import Transformer, CRS
 import shapely
+from shapely import STRtree
 from shapely.geometry import MultiPolygon, Polygon
 import geopandas as gpd
 
 from delineator.constants import KM_PER_DEGREE, PARQUET_OUTPUT_FORMATS, ROUNDING_DECIMALS
 from delineator.settings import DelineatorConfig, _require_pyarrow
+from delineator.validation import _BAD_ID_CHARS, _BAD_ID_CHARS_TEXT
 
 logger = logging.getLogger(__name__)
+
+# The files of a shapefile: the first five are the ones GDAL writes, and the
+# rest are indexes and metadata that GIS programs add
+_SHAPEFILE_SUFFIXES = (".shp", ".shx", ".dbf", ".prj", ".cpg", ".qix", ".sbn", ".sbx", ".shp.xml")
 
 # The WGS84 ellipsoid, for pixel_area(): equatorial radius in meters, and
 # the square of its eccentricity
@@ -87,6 +93,12 @@ def _ring_area_km2(ring) -> float:
     return p.area * KM_PER_DEGREE ** 2 * abs(math.cos(math.radians(lat)))
 
 
+def _holes_to_fill(poly: Polygon, area_max_km2: float) -> set[int]:
+    """The indexes of the interior rings of *poly* that _close_holes fills: every one if area_max_km2 is 0."""
+    return {i for i, ring in enumerate(poly.interiors)
+            if area_max_km2 == 0 or _ring_area_km2(ring) <= area_max_km2}
+
+
 def _close_holes(poly: Polygon | MultiPolygon, area_max_km2: float) -> Polygon | MultiPolygon:
     """
     Fill the small interior holes ("donut holes") in a polygon.
@@ -105,6 +117,9 @@ def _close_holes(poly: Polygon | MultiPolygon, area_max_km2: float) -> Polygon |
     -------
     shapely Polygon or MultiPolygon
         The geometry with small holes filled, of the same type as ``poly``.
+        ``poly`` itself if it has none to fill. A part of a MultiPolygon that
+        lies inside a filled hole of another part is dropped, since the
+        filled part now covers it.
 
     Raises
     ------
@@ -114,28 +129,26 @@ def _close_holes(poly: Polygon | MultiPolygon, area_max_km2: float) -> Polygon |
 
     if isinstance(poly, Polygon):
         # Handle Polygon case
-        if area_max_km2 == 0:
-            if poly.interiors:
-                return Polygon(list(poly.exterior.coords))
-            else:
-                return poly
-
-        else:
-            list_interiors = []
-
-            for interior in poly.interiors:
-                if _ring_area_km2(interior) > area_max_km2:
-                    list_interiors.append(interior)
-
-            return Polygon(poly.exterior.coords, holes=list_interiors)
+        to_fill = _holes_to_fill(poly, area_max_km2)
+        if not to_fill:
+            return poly
+        kept = [ring for i, ring in enumerate(poly.interiors) if i not in to_fill]
+        return Polygon(poly.exterior.coords, holes=kept)
 
     elif isinstance(poly, MultiPolygon):
         # Handle MultiPolygon case
-        result_polygons = []
-        for sub_poly in poly.geoms:
-            new_sub_poly = _close_holes(sub_poly, area_max_km2)
-            result_polygons.append(new_sub_poly)
-        return MultiPolygon(result_polygons)
+        parts = list(poly.geoms)
+        filled = [Polygon(part.interiors[i]) for part in parts for i in _holes_to_fill(part, area_max_km2)]
+        if not filled:
+            return poly
+
+        # A hole can hold another part, as where a cell touches the rest only
+        # at a corner. Kept, it would overlap the filled part, which is
+        # invalid and counts its area twice.
+        inside = STRtree([part.representative_point() for part in parts]).query(filled, predicate="contains")[1]
+        covered = set(inside.tolist())
+        return MultiPolygon([_close_holes(part, area_max_km2) for i, part in enumerate(parts)
+                             if i not in covered])
     else:
         raise ValueError("Unsupported geometry type")
 
@@ -188,6 +201,17 @@ def _get_polygon_area(poly: Polygon | MultiPolygon) -> float:
     return projected_poly.area / 1e6
 
 
+def _delete_layer_file(path: Path) -> None:
+    """Delete an output file that holds one layer, if it exists, with the other files of a shapefile."""
+    if not path.exists():
+        return
+    # The .shp goes first: if another program has it open, nothing is deleted
+    suffixes = _SHAPEFILE_SUFFIXES if path.suffix == ".shp" else (path.suffix,)
+    for suffix in suffixes:
+        path.with_suffix(suffix).unlink(missing_ok=True)
+    logger.info(f"Deleted {path}, left from an earlier run")
+
+
 def write_outputs(watershed_gdf: gpd.GeoDataFrame | None = None,
                   rivers_gdf: gpd.GeoDataFrame | None = None,
                   outlets_gdf: gpd.GeoDataFrame | None = None,
@@ -205,8 +229,10 @@ def write_outputs(watershed_gdf: gpd.GeoDataFrame | None = None,
     watershed. Other formats write one file per layer: ``watershed``,
     ``rivers``, ``outlets`` and ``flowpath``. ``id`` and ``name`` change these
     names. An existing file of the same name is replaced, unless ``overwrite``
-    is False; a GeoPackage is replaced as a whole, not added to. Supported
-    formats include:
+    is False. The outputs are replaced as a whole, not added to: a new
+    GeoPackage has only the layers given here, and with one file per layer,
+    replacing a watershed also deletes the ``rivers`` and ``outlets`` files
+    that went with it if they aren't written again. Supported formats include:
 
     - shapefile: ``shp``
     - GeoPackage: ``gpkg``
@@ -228,7 +254,9 @@ def write_outputs(watershed_gdf: gpd.GeoDataFrame | None = None,
         If not provided, one is created with default settings.
     id : str or int, optional
         Appended to each file name, as in ``watershed_{id}.gpkg``, so that
-        outputs for several outlets do not overwrite each other.
+        outputs for several outlets do not overwrite each other. It can't
+        contain characters that Windows doesn't allow in a file name
+        (``< > : " / \\ | ? *``), on any platform.
     flowpath_gdf : GeoDataFrame, optional
         The downstream flow path, as returned by ``trace_downstream``.
         Skipped if None.
@@ -255,8 +283,9 @@ def write_outputs(watershed_gdf: gpd.GeoDataFrame | None = None,
     Raises
     ------
     ValueError
-        If both ``name`` and ``id`` are given, or ``name`` is blank or has a
-        folder in it.
+        If both ``name`` and ``id`` are given, if ``name`` is blank or has a
+        folder in it, or if either has a character that can't be in a file
+        name.
 
     Notes
     -----
@@ -271,6 +300,13 @@ def write_outputs(watershed_gdf: gpd.GeoDataFrame | None = None,
         if not name.strip() or Path(name).name != name:
             raise ValueError(f"name must be a file name with no folder, such as \"kamo\", not {name!r}. "
                              "Set config.output_dir for the folder.")
+
+    # On Windows, a colon doesn't fail: "watershed_USGS:01.gpkg" writes to a
+    # hidden stream of an empty file named watershed_USGS
+    for label, value in (("id", id), ("name", name)):
+        if value is not None and _BAD_ID_CHARS.search(str(value)):
+            raise ValueError(f"{label} {str(value)!r} can't be used in a file name: it can't contain "
+                             f"{_BAD_ID_CHARS_TEXT} or control characters.")
 
     if config is None:
         config = DelineatorConfig()
@@ -304,19 +340,22 @@ def write_outputs(watershed_gdf: gpd.GeoDataFrame | None = None,
     main_layer = "flowpath" if watershed_gdf is None and flowpath_gdf is not None else "watershed"
     suffix = "" if id is None else f"_{id}"
 
+    def layer_path(layer_name: str, tag: str = "") -> Path:
+        """A layer's output file. All the layers of a GeoPackage share one."""
+        if output_format == "gpkg":
+            stem = f"{name}{tag}" if name is not None else f"{main_layer}{suffix}{tag}"
+        elif name is not None:
+            stem = f"{name}{tag}" if layer_name == main_layer else f"{name}{tag}_{layer_name}"
+        else:
+            stem = f"{layer_name}{suffix}{tag}"
+        return output_dir / f"{stem}.{extension}"
+
     def paths_numbered(number: int | None) -> dict[str, Path]:
         """Each layer's output file, with the number (if any) that keeps it from replacing another."""
         tag = "" if number is None else f"_{number}"
-        if output_format == "gpkg":
-            stem = f"{name}{tag}" if name is not None else f"{main_layer}{suffix}{tag}"
-            return {layer_name: output_dir / f"{stem}.gpkg" for layer_name in layers}
-        # One file per layer, the main one first
+        # The main layer first
         layer_names = sorted(layers, key=lambda layer_name: layer_name != main_layer)
-        if name is not None:
-            return {layer_name: output_dir / (f"{name}{tag}.{extension}" if layer_name == main_layer
-                                              else f"{name}{tag}_{layer_name}.{extension}")
-                    for layer_name in layer_names}
-        return {layer_name: output_dir / f"{layer_name}{suffix}{tag}.{extension}" for layer_name in layer_names}
+        return {layer_name: layer_path(layer_name, tag) for layer_name in layer_names}
 
     number = None
     paths = paths_numbered(number)
@@ -326,6 +365,19 @@ def write_outputs(watershed_gdf: gpd.GeoDataFrame | None = None,
             paths = paths_numbered(number)
 
     output_dir.mkdir(parents=True, exist_ok=True)
+
+    # With one file per layer, the rivers and outlets of the watershed being
+    # replaced would otherwise stay beside the new one, if it is written
+    # without them (rivers=False, or a coastal outlet with no rivers). A
+    # GeoPackage is replaced as a whole below. A flow path named by id has a
+    # file of its own (flowpath_x), from another run, so it stays. They are
+    # deleted last, so that nothing is lost if the new files can't be written.
+    left_over = []
+    if overwrite and output_format != "gpkg" and main_layer in layers and paths[main_layer].exists():
+        beside = ["rivers", "outlets"] if main_layer == "watershed" or name is not None else []
+        if name is not None:
+            beside.append("flowpath")
+        left_over = [layer_path(layer_name) for layer_name in beside if layer_name not in layers]
 
     # Round coordinates, if requested, on copies so the caller's data is untouched
     if config.round_coordinates:
@@ -344,6 +396,8 @@ def write_outputs(watershed_gdf: gpd.GeoDataFrame | None = None,
         for layer_name, output_path in paths.items():
             layers[layer_name].to_parquet(output_path, index=False)
             logger.info(f"Wrote {output_path}")
+        for path in left_over:
+            _delete_layer_file(path)
         return list(paths.values())
 
     if output_format == "gpkg":
@@ -386,6 +440,8 @@ def write_outputs(watershed_gdf: gpd.GeoDataFrame | None = None,
         gdf.to_file(**write_kwargs)
         logger.info(f"Wrote {output_path}")
 
+    for path in left_over:
+        _delete_layer_file(path)
     return list(paths.values())
 
 

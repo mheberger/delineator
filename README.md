@@ -315,6 +315,8 @@ file depends on who chose the name:
 
 - **You chose it,** with `-o`, `--id`, or the `id` column of a CSV: a file of
   that name is replaced. On Windows, close it in QGIS or ArcGIS first.
+  With one file per layer, this replaces the whole set: if the new watershed is
+  written without rivers or outlets, the old files for them are deleted.
 - **`delineate` chose it,** for a `--point` with no `-o` or `--id`: an
   existing file is never replaced. If `watershed.gpkg` is taken, the outputs go
   in `watershed_2.gpkg`, then `watershed_3.gpkg`, and so on. With one file per
@@ -326,7 +328,8 @@ flow path) takes the name, and the other layers go beside it, as in
 `olfusa_rivers.geojson` and `olfusa_outlets.geojson`. A name with no extension
 gets the `--output-format` one, or `.gpkg`. A name with a dot of its own, such
 as `site_63.94`, needs `--output-format`. `-o` is for a single point; with
-`--csv`, use `--output-dir`, and the ids name the files.
+`--csv`, use `--output-dir`, and the ids name the files. Names and ids can't
+contain `< > : " / \ | ? *`, which Windows doesn't allow in a file name.
 
 ### Environment variables
 

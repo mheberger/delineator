@@ -18,8 +18,8 @@ import delineator.core
 from delineator import merit_detailed
 from delineator.data import _find_data_file
 from delineator.queries import get_upstream_comids
-from delineator.util import write_outputs
-from delineator.core import delineate, downloader
+from delineator.util import _ring_area_km2, write_outputs
+from delineator.core import delineate, downloader, trace_downstream
 from delineator.settings import DelineatorConfig
 
 TESTS_DIR = Path(__file__).parent
@@ -504,6 +504,107 @@ def test_delineate_omits_area_when_upstream_area_unknown(tmp_path, monkeypatch):
     assert watershed_gdf is not None
     assert "area_km2" not in watershed_gdf.columns
     assert "filled_area" not in watershed_gdf.columns
+
+
+def _hole_areas_km2(geometry):
+    """The area of each interior ring of a Polygon or MultiPolygon."""
+    return [_ring_area_km2(ring) for part in shapely.get_parts(geometry) for ring in part.interiors]
+
+
+@pytest.mark.parametrize("options", [{}, {"clean": False}, {"round_coordinates": False}, {"fill_area_max": 0}])
+@pytest.mark.parametrize("outlet", [(64.595, -18.65583), (64.75833, -15.8225)])
+def test_delineate_fills_a_gap_that_cleaning_or_rounding_closes(outlet, options):
+    """
+    With fill=True, no small hole is left, even one that is open through a slit of no width.
+
+    At these outlets, a one-pixel gap between unit catchments joins the
+    outside through such a slit, so it isn't a hole when the holes are first
+    filled. Cleaning or rounding then closes the slit. Up to delineator 3.0.0, the
+    watershed came back with a hole of 0.004 km².
+    """
+    watershed, _, _ = delineate(*outlet, DelineatorConfig(rivers=False, outlets=False, **options))
+
+    geometry = watershed.geometry.iloc[0]
+    assert geometry.is_valid
+    limit = options.get("fill_area_max", 1.0) or math.inf
+    assert [area for area in _hole_areas_km2(geometry) if area <= limit] == []
+    assert watershed.crs == "EPSG:4326"
+
+
+def test_delineate_counts_a_gap_filled_last_in_the_area(monkeypatch):
+    """
+    area_km2 and filled_area include a gap that becomes a hole, and is filled, only after cleaning.
+
+    The first fill is made to do nothing, so every hole is left to the last one.
+    """
+    outlet = (64.595, -18.65583)
+    config = DelineatorConfig(rivers=False, outlets=False)
+    expected, _, _ = delineate(*outlet, config)
+
+    real, calls = delineator.core._close_holes, []
+
+    def skip_first_fill(polygon, area_max_km2):
+        calls.append(polygon)
+        return polygon if len(calls) == 1 else real(polygon, area_max_km2)
+
+    monkeypatch.setattr(delineator.core, "_close_holes", skip_first_fill)
+    watershed, _, _ = delineate(*outlet, config)
+
+    assert len(calls) == 2
+    assert len(_hole_areas_km2(calls[1])) > 0
+    assert watershed["area_km2"].iloc[0] == pytest.approx(expected["area_km2"].iloc[0], abs=0.11)
+    assert watershed["filled_area"].iloc[0] == pytest.approx(expected["filled_area"].iloc[0], abs=0.11)
+
+
+@pytest.mark.parametrize("damaged", ["basins27.db", "rivers27.db", "flowdir27.tif", "accum27.tif"])
+@pytest.mark.parametrize(("function", "failure"), [(delineate, (None, None, None)), (trace_downstream, None)])
+def test_a_damaged_data_file_is_a_warning_not_an_exception(tmp_path, caplog, function, failure, damaged):
+    """
+    A data file that can't be read gives a warning that says so, and None, as the docs promise.
+
+    The file is cut short, as by an interrupted copy into a custom data
+    directory. The three others are the bundled ones. Up to delineator 3.0.0, the
+    error from sqlite3, pyogrio or rasterio came through, and stopped a
+    `delineate --csv` run partway.
+    """
+    bundled = _find_data_file(damaged, DelineatorConfig())
+    with open(bundled, "rb") as src:
+        (tmp_path / damaged).write_bytes(src.read(200_000))
+    config = DelineatorConfig(data_dir=tmp_path, auto_download=False)
+
+    with caplog.at_level(logging.WARNING, logger="delineator.core"):
+        assert function(64.71072, -21.60337, config) == failure
+
+    assert "Could not" in caplog.text
+    assert "may be damaged or incomplete" in caplog.text
+    assert damaged in caplog.text
+
+
+@pytest.mark.parametrize(("function", "inner"), [(delineate, "_delineate_in_megabasin"),
+                                                 (trace_downstream, "_trace_downstream_in_megabasin")])
+def test_an_unexpected_error_is_logged_with_its_traceback_at_debug_level(monkeypatch, caplog, function, inner):
+    """
+    Any other error is a warning too, with its type and message, and no advice about data files.
+
+    Its traceback is logged at the DEBUG level, so that the bug can be found.
+    A KeyboardInterrupt still stops the program.
+    """
+    def fail(error):
+        def raiser(*args):
+            raise error
+        monkeypatch.setattr(delineator.core, inner, raiser)
+
+    fail(IndexError("no such row"))
+    with caplog.at_level(logging.DEBUG, logger="delineator.core"):
+        result = function(64.71072, -21.60337)
+    assert result in (None, (None, None, None))
+    assert "IndexError: no such row" in caplog.text
+    assert "damaged" not in caplog.text
+    assert "Traceback (most recent call last)" in caplog.text
+
+    fail(KeyboardInterrupt())
+    with pytest.raises(KeyboardInterrupt):
+        function(64.71072, -21.60337)
 
 
 def test_filled_area_is_never_negative(tmp_path):

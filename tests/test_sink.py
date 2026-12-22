@@ -179,6 +179,29 @@ def test_trace_downstream_ends_at_the_sink_when_the_raster_walk_does(monkeypatch
     assert list(path.geometry.iloc[0].coords) == coords
 
 
+@pytest.mark.parametrize(("raster_uparea", "expected"), [(3765.4, 4100.0), (12.3, 12.3)])
+def test_trace_downstream_takes_a_sinks_drainage_area_from_the_river_database(monkeypatch, raster_uparea, expected):
+    """
+    In a sink that reaches flow into, uparea is the sum from the river database, not the raster's estimate.
+
+    The raster gives a pixel count, which times the area of one pixel is off
+    for a basin that spans many latitudes. A small closed basin, which drains
+    less than the 25 km² where a reach starts, has none, and keeps the raster's.
+    """
+    def walk_to_the_sink(megabasin, lat, lng, config, catchment_reach):
+        catchment_reach.comid = FAKE_SINK
+        return [(-21.60, 64.70), (-21.61, 64.71)], raster_uparea, False
+
+    monkeypatch.setattr(core, "_trace_flow_path", walk_to_the_sink)
+    monkeypatch.setattr(core, "get_upstream_area", lambda comid, config: {FAKE_SINK: 4100.0}[comid])
+    _patch_unit_catchment_lookup(monkeypatch, [27000798])
+
+    path = trace_downstream(64.70, -21.60)
+
+    assert path["type"].tolist() == ["raster"]
+    assert path["uparea"].iloc[0] == pytest.approx(expected)
+
+
 def test_trace_downstream_low_res_from_a_sink_catchment_returns_none(monkeypatch, caplog):
     """A sink catchment has no reach to start a low-res path on."""
     _patch_unit_catchment_lookup(monkeypatch, [FAKE_SINK])

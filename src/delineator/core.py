@@ -26,6 +26,7 @@ import warnings
 
 from delineator.constants import (
     MEGABASINS_DB_FILE,
+    MERIT_REACH_THRESHOLD_KM2,
     VALID_MEGABASINS,
     ROUNDING_DECIMALS,
     KM_PER_DEGREE,
@@ -36,7 +37,7 @@ from delineator.spatial import _point_in_polygon_analysis
 from delineator.queries import get_upstream_comids, get_home_unit_catchment_geom_and_area, get_hierarchical_basins, \
     get_upstream_geometries, get_rivers, get_upstream_area, get_downstream_reaches, get_reach_geometry, \
     _is_coastal_catchment, _is_sink_catchment
-from delineator.merit_detailed import _split_catchment, _trace_flow_path
+from delineator.merit_detailed import _drainage_between, _split_catchment, _trace_flow_path
 from delineator.settings import DelineatorConfig
 from delineator.smoothing import _smooth_river_geometry, _smooth_watershed_geometry
 
@@ -177,6 +178,23 @@ class _CatchmentReaches:
             self._look_up(x, y)
         return self._reach
 
+    def reach_outlet(self) -> tuple[float, float] | None:
+        """
+        The (lng, lat) of the last cell of the current reach inside its unit catchment.
+
+        The reach's ``uparea`` in the river database is the drainage area of
+        this cell. The reach is stored from its downstream end, and usually
+        starts one cell past this one, in the next unit catchment, where the
+        next reach begins. That cell drains the other tributaries too. None
+        if there is no reach, or none of its vertices is in the catchment.
+        """
+        if self._reach is None:
+            return None
+        for x, y in shapely.get_coordinates(self._reach):
+            if shapely.contains_xy(self._polygon, x, y):
+                return float(x), float(y)
+        return None
+
     def _look_up(self, x: float, y: float) -> None:
         """Find the unit catchment that contains (x, y), and its reach."""
         self.comid = _point_in_polygon_analysis(self._conn, Point(x, y), table='l0_basins',
@@ -257,6 +275,26 @@ def _find_megabasin(point: Point, config: DelineatorConfig) -> int | None:
     return megabasin
 
 
+def _warn_failed(task: str, lat: float, lng: float, megabasin: int | None, error: Exception) -> None:
+    """
+    Log why delineate() or trace_downstream() failed, when an exception stopped it.
+
+    Most often a data file is damaged, as after an interrupted copy (delineator
+    checks the files it downloads itself). The traceback goes to the
+    DEBUG level, for finding a bug.
+    """
+    # rasterio's own message can be only "Read failed. See previous exception for details."
+    cause = f" ({error.__cause__})" if error.__cause__ is not None else ""
+    advice = ""
+    # What sqlite3, rasterio and pyogrio (a RuntimeError) raise for a file they can't read
+    if megabasin is not None and isinstance(error, (sqlite3.Error, OSError, RuntimeError)):
+        advice = (f"\nOne of the data files for megabasin {megabasin} (basins{megabasin}.db, rivers{megabasin}.db, "
+                  f"flowdir{megabasin}.tif, accum{megabasin}.tif) may be damaged or incomplete. If so, "
+                  f"delete it and download it again.")
+    logger.warning(f"Could not {task} {lat}, {lng}. {type(error).__name__}: {error}{cause}{advice}")
+    logger.debug("Traceback:", exc_info=error)
+
+
 def delineate(lat: float, lng: float, config: DelineatorConfig | None = None) -> tuple[
     gpd.GeoDataFrame | None,  # watershed
     gpd.GeoDataFrame | None,  # rivers
@@ -295,8 +333,9 @@ def delineate(lat: float, lng: float, config: DelineatorConfig | None = None) ->
     Notes
     -----
     This function does not raise on failure. If the watershed cannot be
-    delineated (invalid coordinates, an outlet over the ocean, missing data
-    files, a failed snap), it logs a warning and returns ``(None, None, None)``.
+    delineated (invalid coordinates, an outlet over the ocean, missing or
+    damaged data files, a failed snap), it logs a warning and returns
+    ``(None, None, None)``.
 
     Missing data files for the outlet's megabasin are downloaded on first use
     unless ``config.auto_download`` is False.
@@ -322,16 +361,33 @@ def delineate(lat: float, lng: float, config: DelineatorConfig | None = None) ->
 
     print(f"Delineating watershed for outlet: {lat}, {lng}")
 
-    # Step 2: Determine the megabasin
-    requested_outlet = Point(lng, lat)
-    megabasin = _find_megabasin(requested_outlet, config)
+    megabasin = None
+    try:
+        # Step 2: Determine the megabasin
+        megabasin = _find_megabasin(Point(lng, lat), config)
+        if megabasin is None:
+            logger.warning("The requested outlet is not in any megabasin. Check that it is over land. "
+                           "Maybe you flipped the lat/lng?")
+            return None, None, None
 
-    if megabasin is None:
-        logger.warning(
-            "The requested outlet is not in any megabasin. Check that it is over land. Maybe you flipped the lat/lng?")
+        logger.info(f"Your watershed is in megabasin {megabasin}")
+        return _delineate_in_megabasin(megabasin, lat, lng, config)
+    except Exception as e:
+        # Deliberately broad: a bad file must not stop a program partway through a list of outlets
+        _warn_failed("delineate the watershed for outlet", lat, lng, megabasin, e)
         return None, None, None
 
-    logger.info(f"Your watershed is in megabasin {megabasin}")
+
+def _delineate_in_megabasin(megabasin: int, lat: float, lng: float, config: DelineatorConfig) -> tuple[
+    gpd.GeoDataFrame | None, gpd.GeoDataFrame | None, gpd.GeoDataFrame | None,
+]:
+    """
+    The rest of delineate(), once the outlet's megabasin is known.
+
+    Unlike delineate(), it lets exceptions through, such as those from reading
+    a damaged data file.
+    """
+    requested_outlet = Point(lng, lat)
 
     # Step 3: Determine the unit catchment of the outlet
     basins_db_file = f'basins{megabasin}.db'
@@ -453,6 +509,47 @@ def delineate(lat: float, lng: float, config: DelineatorConfig | None = None) ->
         watershed_gdf["outlet_lat"] = round(lat_snapped, 4)
         watershed_gdf["outlet_lng"] = round(lon_snapped, 4)
 
+    # Step 7.5: optionally clean, simplify, and smooth the watershed
+    if config.smooth and not config.simplify:
+        logger.warning(
+            "smooth=True works best together with simplify=True: without "
+            "simplification, the smoothed geometry traces the raster "
+            "'staircase' instead of removing it."
+        )
+
+    if config.simplify:
+        tolerance_deg = config.simplify_tolerance / KM_PER_DEGREE
+        watershed_gdf.geometry = watershed_gdf.geometry.simplify(
+            tolerance=tolerance_deg, preserve_topology=True)
+
+    if config.clean:
+        # This is a bit hack-ish, but it seems to work to remove "seams"
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", message="Geometry is in a geographic CRS")
+            watershed_gdf.geometry = watershed_gdf.geometry.buffer(0.0001, join_style="mitre").buffer(-0.0001, join_style="mitre")
+
+    # Smoothing runs last, after simplify and clean: it is a cosmetic
+    # refinement of whatever boundary the earlier steps settled on.
+    if config.smooth:
+        watershed_gdf.geometry = watershed_gdf.geometry.apply(_smooth_watershed_geometry)
+
+    # Round coordinates, if requested by the user
+    grid_size = 10 ** -ROUNDING_DECIMALS
+    if config.round_coordinates:
+        watershed_gdf['geometry'] = shapely.set_precision(watershed_gdf['geometry'], grid_size=grid_size)
+
+    # Fill again. A gap can be open to the outside through a slit of almost no
+    # width, where the edges of two catchments differ in the last decimals, so
+    # it wasn't a hole when the holes were filled. Cleaning and rounding close
+    # the slit, which makes it one.
+    refilled_area = 0.0
+    if config.fill:
+        geometry = watershed_gdf.geometry.iloc[0]
+        refilled = _close_holes(geometry, config.fill_area_max)
+        if refilled is not geometry:
+            refilled_area = _get_polygon_area(refilled) - _get_polygon_area(geometry)
+            watershed_gdf.geometry = [refilled]
+
     # Calculate the area of the watershed
     if config.calc_area:
         if inflow_area is None:
@@ -479,35 +576,12 @@ def delineate(lat: float, lng: float, config: DelineatorConfig | None = None) ->
             # The two areas are measured differently, so for a watershed with no
             # holes the polygon can come out a hair smaller than the sum. Filling
             # can only add area, so floor the difference at zero; this also
-            # turns a rounded -0.0 into 0.0.
+            # turns a rounded -0.0 into 0.0. The area is measured before
+            # simplifying and smoothing, which move the boundary.
             if config.fill:
-                filled_polygon_area = _get_polygon_area(watershed_polygon)
+                filled_polygon_area = _get_polygon_area(watershed_polygon) + refilled_area
                 watershed_gdf["area_km2"] = round(filled_polygon_area, 1)
                 watershed_gdf["filled_area"] = max(0.0, round(filled_polygon_area - watershed_area, 1))
-
-    # Step 7.5: optionally clean, simplify, and smooth the watershed
-    if config.smooth and not config.simplify:
-        logger.warning(
-            "smooth=True works best together with simplify=True: without "
-            "simplification, the smoothed geometry traces the raster "
-            "'staircase' instead of removing it."
-        )
-
-    if config.simplify:
-        tolerance_deg = config.simplify_tolerance / KM_PER_DEGREE
-        watershed_gdf.geometry = watershed_gdf.geometry.simplify(
-            tolerance=tolerance_deg, preserve_topology=True)
-
-    if config.clean:
-        # This is a bit hack-ish, but it seems to work to remove "seams"
-        with warnings.catch_warnings():
-            warnings.filterwarnings("ignore", message="Geometry is in a geographic CRS")
-            watershed_gdf.geometry = watershed_gdf.geometry.buffer(0.0001, join_style="mitre").buffer(-0.0001, join_style="mitre")
-
-    # Smoothing runs last, after simplify and clean: it is a cosmetic
-    # refinement of whatever boundary the earlier steps settled on.
-    if config.smooth:
-        watershed_gdf.geometry = watershed_gdf.geometry.apply(_smooth_watershed_geometry)
 
     # Step 8: Get the rivers if requested by the user
     if config.rivers:
@@ -542,15 +616,11 @@ def delineate(lat: float, lng: float, config: DelineatorConfig | None = None) ->
     else:
         outlets_gdf = None
 
-    # Round coordinates in the geodata files, if requested by the user
-    if config.round_coordinates:
-        grid_size = 10 ** -ROUNDING_DECIMALS
-        watershed_gdf['geometry'] = shapely.set_precision(watershed_gdf['geometry'], grid_size=grid_size)
-        # rivers_gdf is None when rivers were requested but none exist
-        # (e.g. coastal catchments have no river geometries)
-        if rivers_gdf is not None:
-            rivers_gdf['geometry'] = shapely.set_precision(rivers_gdf['geometry'], grid_size=grid_size)
-        
+    # Round the rivers' coordinates too. rivers_gdf is None when rivers were
+    # requested but none exist (e.g. coastal catchments have no river geometries)
+    if config.round_coordinates and rivers_gdf is not None:
+        rivers_gdf['geometry'] = shapely.set_precision(rivers_gdf['geometry'], grid_size=grid_size)
+
     return watershed_gdf, rivers_gdf, outlets_gdf
 
 
@@ -608,7 +678,7 @@ def trace_downstream(lat: float, lng: float, config: DelineatorConfig | None = N
     -----
     Like ``delineate``, this function does not raise on failure. It logs a
     warning and returns None (invalid coordinates, a point over the ocean,
-    missing data files).
+    missing or damaged data files).
 
     Missing data files for the point's megabasin are downloaded on first use
     unless ``config.auto_download`` is False.
@@ -632,12 +702,24 @@ def trace_downstream(lat: float, lng: float, config: DelineatorConfig | None = N
 
     print(f"Tracing the flow path downstream from: {lat}, {lng}")
 
-    start_point = Point(lng, lat)
-    megabasin = _find_megabasin(start_point, config)
-    if megabasin is None:
-        logger.warning(
-            "The point is not in any megabasin. Check that it is over land. Maybe you flipped the lat/lng?")
+    megabasin = None
+    try:
+        megabasin = _find_megabasin(Point(lng, lat), config)
+        if megabasin is None:
+            logger.warning(
+                "The point is not in any megabasin. Check that it is over land. Maybe you flipped the lat/lng?")
+            return None
+        return _trace_downstream_in_megabasin(megabasin, lat, lng, config)
+    except Exception as e:
+        # Deliberately broad, as in delineate()
+        _warn_failed("trace the flow path from", lat, lng, megabasin, e)
         return None
+
+
+def _trace_downstream_in_megabasin(megabasin: int, lat: float, lng: float,
+                                   config: DelineatorConfig) -> gpd.GeoDataFrame | None:
+    """The rest of trace_downstream(), once the point's megabasin is known. It lets exceptions through."""
+    start_point = Point(lng, lat)
 
     basins_db_file = f'basins{megabasin}.db'
     basins_db_path = _find_data_file(basins_db_file, config)
@@ -658,12 +740,23 @@ def trace_downstream(lat: float, lng: float, config: DelineatorConfig | None = N
             if walk is None:
                 return None
             raster_coords, raster_uparea, on_reach = walk
+            end_catchment = catchment_reach.comid
 
             # The raster path joins the reach of the unit catchment its last
             # cell is in, usually the home catchment. It ends on no reach at a
             # river mouth, or at an inland sink: sink catchments, where the
             # reaches end, have no reach of their own.
-            first_reach = catchment_reach.comid if on_reach else None
+            first_reach = end_catchment if on_reach else None
+            reach_outlet = catchment_reach.reach_outlet() if on_reach else None
+
+            # raster_uparea is a pixel count times one pixel's area, which is
+            # wrong for a river whose basin spans many latitudes. In a sink
+            # that reaches flow into, use their areas in the river database.
+            if (end_catchment is not None and _is_sink_catchment(end_catchment)
+                    and raster_uparea >= MERIT_REACH_THRESHOLD_KM2):
+                sink_uparea = get_upstream_area(end_catchment, config)
+                if sink_uparea is not None:
+                    raster_uparea = sink_uparea
         else:
             if _is_coastal_catchment(home_unit_catchment) or _is_sink_catchment(home_unit_catchment):
                 kind = "Coastal" if _is_coastal_catchment(home_unit_catchment) else "Sink"
@@ -693,6 +786,12 @@ def trace_downstream(lat: float, lng: float, config: DelineatorConfig | None = N
             })
 
         if raster_coords is not None:
+            # On a reach, the drainage area comes from the river database too:
+            # the reach's, less what joins it below the last raster cell.
+            raster_uparea = reach_records[0]["uparea"]
+            if reach_outlet is not None and len(raster_coords) > 1:
+                raster_uparea -= _drainage_between(megabasin, raster_coords[-1], reach_outlet, config)
+
             # Start the first reach where the raster path joins it. The join
             # is on a cell center, normally a point on the reach line already,
             # but extend the raster path to the line so the two always meet.

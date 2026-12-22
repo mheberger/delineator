@@ -69,6 +69,39 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   on the reach. The walk now ends at the first cell on the reach of its unit
   catchment: MERIT-Basins draws each reach through the centers of the cells
   it crosses.
+- `trace_downstream()` gave the wrong `uparea` for the raster segment where it
+  joins a large river: the number of pixels upstream times the area of one
+  pixel at the join. A pixel's area depends on its latitude, so for a basin
+  that spans many latitudes this was far off: 37% too small beside the lower
+  Yenisei, 26% beside the lower Ob, and 16% too large beside the lower
+  Mississippi. It now comes from the river database: the reach's `uparea`,
+  less what joins the reach below that point. In an inland sink, it is the
+  sum for the reaches that end there. The `reach` rows were right.
+- With `fill=True`, a watershed could come back with a one-pixel hole, at
+  about 1 outlet in 200. The gap was open to the outside through a slit of no
+  width, so it wasn't a hole when the holes were filled, and cleaning or
+  rounding then closed the slit. Holes are now filled again at the end, and
+  what that adds is counted in `area_km2` and `filled_area`.
+- Filling a hole that had another part of the watershed inside it left that
+  part there, overlapping the filled hole. With `clean=False` the polygon
+  was then invalid, and `area_km2` counted the part twice. This was found
+  with a made-up shape, not a real watershed.
+- `delineate()` and `trace_downstream()` raised an exception if a data file
+  was damaged, though they are documented to log a warning and return `None`.
+  It also ended a `delineate --csv` run at that outlet. They now catch any
+  error, and the warning names the files to check. The traceback is logged at
+  the DEBUG level.
+- `write_outputs()` accepted an `id` or a `name` that can't be in a file name.
+  On Windows, `id="USGS:01646500"` returned a path as if it had worked, but
+  left only an empty file named `watershed_USGS`. Any of `< > : " / \ | ? *` is
+  now a `ValueError`, on every platform, as it already was for `--id` and
+  the ids in a CSV. `delineate -o` rejects them too, before delineating.
+- In formats with one file per layer (GeoJSON, shapefile, KML, Parquet),
+  replacing a watershed left the old `rivers` and `outlets` files beside the
+  new one if it was written without them. They are now deleted, so the files
+  of one name always go together, as the layers of a GeoPackage do. Only the
+  files of the watershed being replaced are deleted, and never a flow path
+  with the same id.
 
 
 ## [3.0.0] - 2026-12-12

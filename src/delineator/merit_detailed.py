@@ -518,6 +518,37 @@ def _split_catchment(basin: int, lat: float, lng: float, catchment_poly: Polygon
     return multi, lat_snap, lng_snap, on_mainstem
 
 
+def _drainage_between(basin: int, upper: tuple[float, float], lower: tuple[float, float],
+                      config: DelineatorConfig) -> float:
+    """
+    The drainage area a stream gains between two cells on it, in km².
+
+    The accumulation raster counts upstream pixels, and a pixel's area depends
+    on its latitude. For a whole river basin, which can span 20 degrees or
+    more, the count times the pixel area at one cell is badly off: 37% too
+    small near the mouth of the Yenisei, 16% too large at the Mississippi's.
+    The pixels that join between two cells of one unit catchment are all
+    nearby, so for them it is accurate.
+
+    Parameters
+    ----------
+    basin : int
+        Megabasin ID, which selects the accumulation raster.
+    upper, lower : tuple of (lng, lat)
+        Points in the two cells, the upstream one first.
+    config : DelineatorConfig
+        Used to locate the raster.
+    """
+    accum_path = _find_data_file(f"accum{basin}.tif", config)
+    if accum_path is None:
+        raise FileNotFoundError(f"accum{basin}.tif")
+    with rasterio.open(accum_path) as src:
+        counts = [float(value[0]) for value in src.sample([upper, lower])]
+        pixel_h, pixel_w = abs(src.transform.e), abs(src.transform.a)
+    mid_lat = (upper[1] + lower[1]) / 2
+    return (counts[1] - counts[0]) * float(pixel_area(mid_lat, pixel_h, pixel_w))
+
+
 class _RasterWindow:
     """The flow direction and accumulation rasters, read over one window."""
 
@@ -583,7 +614,11 @@ def _trace_flow_path(basin: int, lat: float, lng: float, config: DelineatorConfi
         example, just offshore), the path starts instead at the center of the
         nearest land cell within ``config.search_dist`` km.
     uparea_km2 : float
-        Drainage area of the last cell, in km².
+        Drainage area of the last cell, in km²: its upstream pixel count
+        times the area of a pixel at its latitude. Right for the small streams
+        the path follows, but not where it ends on a large river or in the
+        sink of one, whose basin spans many latitudes. trace_downstream takes
+        the drainage area there from the river database instead.
     on_reach : bool
         True if the path ended on a river reach. False if it ended first at a
         river mouth, an inland sink, or the edge of the data.

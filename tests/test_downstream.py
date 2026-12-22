@@ -23,6 +23,7 @@ from delineator.data import _find_data_file
 from delineator.merit_detailed import _trace_flow_path
 from delineator.queries import get_downstream_comids, get_reach_geometry
 from delineator.settings import DelineatorConfig
+from delineator.util import pixel_area
 
 # Nordhura River at Stekkur. The point is 0.3 km off the river: its flow
 # path crosses five raster cells, the last of them on the reach.
@@ -225,6 +226,57 @@ def test_trace_downstream_cuts_the_first_reach_where_the_raster_joins_it():
     # Below the first reach, the two paths are the same
     assert high_res["lengthkm"].tolist()[2:] == low_res["lengthkm"].tolist()[1:]
     _assert_continuous(low_res)
+
+
+# Points beside large rivers that flow south across Iceland, where a pixel at
+# the outlet is bigger than most of those upstream
+BESIDE_LARGE_RIVERS = [(63.81667, -20.75625), (63.945, -21.0425), (64.13083, -19.71042), (64.1825, -17.16917)]
+
+
+@pytest.mark.parametrize("point", BESIDE_LARGE_RIVERS)
+def test_trace_downstream_drainage_area_never_falls_along_the_path(point):
+    """
+    The raster segment's uparea fits between the drainage areas above and below the point where it joins the reach.
+
+    Up to delineator 3.0.0, it was the number of pixels upstream times the area of one
+    pixel at the join. Pixels shrink toward the poles, so it was 2% too large
+    here, more than the area at the end of the reach that the path joins, 16%
+    too large at the mouth of the Mississippi and 37% too small near that of
+    the Yenisei.
+    """
+    path = trace_downstream(*point)
+
+    assert path["type"].iloc[:2].tolist() == ["raster", "reach"]
+    uparea = path["uparea"].tolist()
+    assert all(upper <= lower for upper, lower in pairwise(uparea))
+    # What joins the reach below the raster segment is part of its unit catchment
+    comid = int(path["comid"].iloc[1])
+    with closing(sqlite3.connect(_find_data_file("basins27.db", DelineatorConfig()))) as conn:
+        catchment_km2 = conn.execute("SELECT area_km2 FROM l0_basins WHERE comid = ?", (comid,)).fetchone()[0]
+    assert uparea[0] >= uparea[1] - catchment_km2
+
+
+def test_reach_outlet_is_the_cell_whose_drainage_area_is_the_reachs_uparea(catchment_reach):
+    """
+    reach_outlet() is the last cell of the reach in its unit catchment, not the confluence just past it.
+
+    For a small headwater reach, the pixel count times the pixel area is
+    accurate, so at the right cell it must match uparea in the river database.
+    """
+    comid = 27000798
+    reach = get_reach_geometry(comid, DelineatorConfig())
+    with closing(sqlite3.connect(_rivers_db())) as conn:
+        uparea, = conn.execute("SELECT uparea FROM rivers WHERE comid = ?", (comid,)).fetchone()
+    x, y = reach.coords[len(reach.coords) // 2]
+    assert catchment_reach.reach_outlet() is None  # nothing looked up yet
+    assert catchment_reach(x, y).equals(reach)
+
+    outlet = catchment_reach.reach_outlet()
+
+    assert outlet in list(reach.coords)
+    with rasterio.open(_find_data_file("accum27.tif", DelineatorConfig())) as src:
+        pixels = next(src.sample([outlet]))[0]
+    assert pixels * pixel_area(outlet[1], PIXEL_DEG, PIXEL_DEG) == pytest.approx(uparea, rel=0.01)
 
 
 def test_trace_downstream_from_a_river_cell_starts_on_the_reach():

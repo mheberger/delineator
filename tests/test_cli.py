@@ -1,3 +1,5 @@
+import sqlite3
+
 import geopandas as gpd
 import pytest
 from click.testing import CliRunner
@@ -5,6 +7,7 @@ from pathlib import Path
 from shapely.geometry import LineString, Point, Polygon
 
 import delineator.cli
+from delineator import cli, core
 from delineator.cli import delineator_download, main, delineator_dir, serve_cli
 from delineator.settings import DelineatorConfig
 
@@ -907,3 +910,46 @@ def test_main_delineates_global_sample_csv(tmp_path):
 
     assert result.exit_code == 0
     assert sorted(p.name for p in output_dir.iterdir()) == expected
+
+
+@pytest.mark.parametrize("file_name", ["USGS:01.geojson", "what?.gpkg"])
+def test_output_with_a_character_that_cant_be_in_a_file_name_is_an_error(tmp_path, monkeypatch, file_name):
+    """
+    `delineate -o` with such a name exits 2 with a message, before delineating anything.
+
+    Up to delineator 3.0.0, -o USGS:01.geojson on Windows printed "Wrote" and exited 0,
+    but left only an empty file named USGS.
+    """
+    monkeypatch.setattr(cli, "delineate", lambda *args, **kwargs: pytest.fail("delineated"))
+
+    result = CliRunner().invoke(main, ["--point", *ICELAND_POINT, "-o", str(tmp_path / file_name)])
+
+    assert result.exit_code == 2
+    assert "can't be a file name" in result.output
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_csv_goes_on_after_an_outlet_that_fails_with_an_exception(tmp_path, monkeypatch):
+    """
+    An outlet whose data file can't be read doesn't stop `delineate --csv`: the ones after it are written.
+
+    Up to delineator 3.0.0, delineate() let the exception through, and the run ended there.
+    """
+    real, calls = core._delineate_in_megabasin, []
+
+    def fail_first(*args):
+        calls.append(args)
+        if len(calls) == 1:
+            raise sqlite3.DatabaseError("database disk image is malformed")
+        return real(*args)
+
+    monkeypatch.setattr(core, "_delineate_in_megabasin", fail_first)
+    csv_path = tmp_path / "outlets.csv"
+    lat, lon = ICELAND_POINT
+    csv_path.write_text(f"id,lat,lon\nbad,{lat},{lon}\ngood,{lat},{lon}\n")
+
+    result = CliRunner().invoke(main, ["--csv", str(csv_path), "--output-dir", str(tmp_path / "output")])
+
+    assert result.exit_code == 0
+    assert "1 of 2 outlets" in result.output
+    assert [p.name for p in (tmp_path / "output").iterdir()] == ["watershed_good.gpkg"]

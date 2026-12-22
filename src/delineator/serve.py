@@ -184,7 +184,8 @@ def delineate_endpoint() -> Response:
         return jsonify({
             "error": (
                 "Could not delineate a watershed at that location. "
-                "Make sure the point is over land (not ocean or a dry basin)."
+                "Make sure the point is over land (not ocean or a dry basin). "
+                "If it is, the server's console says what went wrong."
             )
         }), 422
 
@@ -220,7 +221,8 @@ def flowpath_endpoint() -> Response:
             "error": (
                 "Could not trace a flow path from that location. Make sure the point is "
                 "over land, not in the ocean or in an inland sink such as a salt flat, "
-                "or a lake or swamp with no outlet."
+                "or a lake or swamp with no outlet. If it is, the server's console says "
+                "what went wrong."
             )
         }), 422
 

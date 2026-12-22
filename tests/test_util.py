@@ -468,6 +468,39 @@ def test_close_holes_keeps_holes_larger_than_area_max_km2():
     assert Polygon(result.interiors[0]).equals(Polygon(large_hole))
 
 
+def test_close_holes_drops_a_part_inside_a_filled_hole():
+    """
+    A part of a MultiPolygon that lies in a filled hole of another part goes, and one in a kept hole stays.
+
+    A raster cell that touches the rest of a watershed only at a corner is a
+    part of its own, and it can be inside a hole. Up to delineator 3.0.0 it was kept when
+    the hole was filled. The result was invalid, and its area counted twice.
+    """
+    donut = Polygon([(0, 0), (3, 0), (3, 3), (0, 3)], holes=[[(1, 1), (2, 1), (2, 2), (1, 2)]])
+    island = Polygon([(1.2, 1.2), (1.5, 1.2), (1.5, 1.5), (1.2, 1.5)])
+    beside = Polygon([(5, 5), (6, 5), (6, 6), (5, 6)])
+    multipolygon = MultiPolygon([donut, island, beside])
+
+    filled = _close_holes(multipolygon, area_max_km2=0)
+
+    assert isinstance(filled, MultiPolygon)
+    assert filled.is_valid
+    assert len(filled.geoms) == 2
+    assert filled.area == pytest.approx(9 + 1)
+    # The hole is about 12,000 km², so with a 1 km² limit it and the island stay
+    assert _close_holes(multipolygon, area_max_km2=1.0).equals(multipolygon)
+
+
+@pytest.mark.parametrize("area_max_km2", [0, 1.0])
+def test_close_holes_returns_the_same_object_with_nothing_to_fill(area_max_km2):
+    """With no hole to fill, _close_holes returns its input itself, so delineate() can tell if it filled any."""
+    square = Polygon([(0, 0), (1, 0), (1, 1), (0, 1)])
+    pair = MultiPolygon([square, Polygon([(5, 5), (6, 5), (6, 6), (5, 6)])])
+
+    assert _close_holes(square, area_max_km2) is square
+    assert _close_holes(pair, area_max_km2) is pair
+
+
 def test_close_holes_rejects_unsupported_geometry_type():
     """
     _close_holes raises ValueError for geometry that isn't a Polygon or MultiPolygon.
@@ -747,6 +780,107 @@ def test_write_outputs_rejects_a_name_with_an_id_or_a_folder(tmp_path, kwargs, m
         write_outputs(*_all_layers(), config, **kwargs)
 
     assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("value", ["USGS:01646500", "a/b", "a\\b", "what?", "tab\there"])
+@pytest.mark.parametrize("argument", ["id", "name"])
+def test_write_outputs_rejects_characters_that_cant_be_in_a_file_name(tmp_path, argument, value):
+    """
+    An id or a name that can't be in a file name is a ValueError, and nothing is written.
+
+    Up to delineator 3.0.0, only the command line checked ids. From Python on Windows,
+    id="USGS:01646500" returned a path as if all was well, but the watershed
+    went to a hidden stream of an empty file named watershed_USGS.
+    """
+    config = DelineatorConfig(output_dir=tmp_path / "out")
+
+    with pytest.raises(ValueError, match="file name"):
+        write_outputs(*_all_layers(), config, **{argument: value})
+
+    assert not (tmp_path / "out").exists()
+
+
+def test_write_outputs_accepts_a_numeric_id(tmp_path):
+    """An id can be an int, as the type hint says, and it goes in the file name."""
+    paths = write_outputs(_all_layers()[0], id=6401070, config=DelineatorConfig(output_dir=tmp_path))
+
+    assert paths == [tmp_path / "watershed_6401070.gpkg"]
+
+
+@pytest.mark.parametrize("output_format", ["geojson", "shp", "kml", "parquet"])
+@pytest.mark.parametrize(("naming", "main"), [({"id": "x"}, "watershed_x"), ({"name": "kamo"}, "kamo"), ({}, "watershed")])
+def test_write_outputs_replacing_a_watershed_deletes_its_old_rivers_and_outlets(tmp_path, output_format, naming, main):
+    """
+    With one file per layer, the last run's rivers and outlets don't stay beside a watershed written without them.
+
+    This is the same rule as for a GeoPackage. A run with rivers=False, or
+    for a coastal outlet, left the old rivers there up to delineator 3.0.0. Every file of a
+    shapefile must go, not only the .shp.
+    """
+    if output_format == "parquet":
+        pytest.importorskip("pyarrow")
+    config = DelineatorConfig(output_dir=tmp_path, output_format=output_format)
+    watershed_gdf, rivers_gdf, outlets_gdf = _all_layers()
+    write_outputs(watershed_gdf, rivers_gdf, outlets_gdf, config, **naming)
+    write_outputs(watershed_gdf, rivers_gdf, outlets_gdf, config, id="other")
+
+    write_outputs(watershed_gdf, None, None, config, **naming)
+
+    mine = {p.name for p in tmp_path.iterdir() if "other" not in p.name}
+    assert {name.split(".")[0] for name in mine} == {main}
+    # Another watershed's files are left alone
+    assert {p.stem for p in tmp_path.iterdir() if "other" in p.name} == {"watershed_other", "rivers_other", "outlets_other"}
+
+
+def test_write_outputs_deletes_nothing_if_the_new_watershed_cant_be_written(tmp_path, monkeypatch):
+    """
+    The old rivers and outlets go only after the new watershed is written.
+
+    On Windows, a watershed file that is open in QGIS can't be replaced. The
+    old set must then stay whole.
+    """
+    config = DelineatorConfig(output_dir=tmp_path, output_format="geojson")
+    layers = _all_layers()
+    write_outputs(*layers, config, id="x")
+    before = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
+
+    def locked(*args, **kwargs):
+        raise PermissionError("the file is open in another program")
+
+    monkeypatch.setattr(gpd.GeoDataFrame, "to_file", locked)
+    with pytest.raises(PermissionError):
+        write_outputs(layers[0], config=config, id="x")
+
+    assert len(before) == 3
+    assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == before
+
+
+def test_write_outputs_keeps_the_files_it_has_no_reason_to_replace(tmp_path):
+    """
+    Old layers are deleted only with the watershed they went with.
+
+    A flow path with the same id has a file of its own, from another run
+    (`delineate --flowpath`). Rivers with no watershed beside them aren't
+    from a run that is being replaced. And overwrite=False deletes nothing.
+    """
+    config = DelineatorConfig(output_dir=tmp_path, output_format="geojson")
+    watershed_gdf, rivers_gdf, outlets_gdf = _all_layers()
+
+    def names():
+        return sorted(p.name for p in tmp_path.iterdir())
+
+    write_outputs(rivers_gdf=rivers_gdf, config=config, id="x")
+    write_outputs(watershed_gdf, config=config, id="x")
+    assert names() == ["rivers_x.geojson", "watershed_x.geojson"]
+
+    write_outputs(flowpath_gdf=rivers_gdf, config=config, id="x")
+    assert names() == ["flowpath_x.geojson", "rivers_x.geojson", "watershed_x.geojson"]
+
+    write_outputs(watershed_gdf, config=config, id="x", overwrite=False)
+    assert names() == ["flowpath_x.geojson", "rivers_x.geojson", "watershed_x.geojson", "watershed_x_2.geojson"]
+
+    write_outputs(watershed_gdf, config=config, id="x")
+    assert names() == ["flowpath_x.geojson", "watershed_x.geojson", "watershed_x_2.geojson"]
 
 
 def test_earth_radius():

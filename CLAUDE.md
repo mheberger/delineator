@@ -66,7 +66,9 @@ The command names don't all match their function targets: `delineate → cli.mai
 Output names follow one rule: a name the user chose (`-o`, `--id`, a CSV's ids) is
 replaced on the next run; the name `delineate` chose (`watershed.gpkg` for a bare
 `--point`) never is: `cli._delineate_dataframe` passes `overwrite=False`, and
-`write_outputs` numbers the files instead (`watershed_2.gpkg`).
+`write_outputs` numbers the files instead (`watershed_2.gpkg`). Replacing a watershed
+replaces the whole set: with one file per layer, its old `rivers` and `outlets` files are
+deleted if they aren't written again. `flowpath_<id>` is from another run, so it stays.
 
 ## Data model — critical to understand before changing anything
 
@@ -148,6 +150,9 @@ listed in `constants.VALID_MEGABASINS`. Each megabasin needs four data files:
 `delineate(lat, lng, config)` in `core.py` is the pipeline entry point. It returns a
 3-tuple of GeoDataFrames `(watershed, rivers, outlets)`, any of which may be `None`.
 It **logs warnings and returns `None` on failure rather than raising** — preserve this.
+`delineate` and `trace_downstream` find the megabasin and catch every exception; the
+rest is in `_delineate_in_megabasin` and `_trace_downstream_in_megabasin`, which let
+exceptions through.
 
 Pipeline steps in `core.delineate`:
 1. Validate coords (`util._validate_outlet_coordinates`).
@@ -177,7 +182,10 @@ Pipeline steps in `core.delineate`:
 5. Fetch upstream geometries by aggregation level and `unary_union` them
    (`queries.get_upstream_geometries`), splicing in the split home catchment.
 6. Optional hole-filling (`util._close_holes`), simplify, `clean` (buffer/unbuffer),
-   and smooth.
+   smooth and round. Then the holes are filled again: a gap can be open to the outside
+   through a slit of no width, which `clean` and rounding each close, making it a hole
+   (e.g. 64.595, -18.65583). The areas are computed after that, from the polygon before
+   simplifying plus what the second fill added.
 7. Optional rivers (`queries.get_rivers`) and outlet points.
 
 `trace_downstream(lat, lng, config)` in `core.py` is the second entry point. It
@@ -197,7 +205,13 @@ relies on: river lines are
 stored downstream end first; the rasters' origin is offset half a pixel
 (e.g. −25.000417, 74.999583), so reach vertices sit on raster cell centers and
 catchment polygon edges on pixel edges; from a coastal unit catchment the raster walk
-reaches the sea before any reach, so the path is the raster segment alone.
+reaches the sea before any reach, so the path is the raster segment alone. A pixel
+count times one pixel's area is only right for a small area: for a whole basin, whose
+pixels shrink toward the poles, it was up to 37% off (3.0.0). So the raster segment's
+`uparea` is the reach's `uparea` less `merit_detailed._drainage_between` the join and
+`_CatchmentReaches.reach_outlet()`. A reach's `uparea` belongs to its first stored
+vertex *inside its own unit catchment*, which is usually the second one: the first is
+the confluence cell in the next catchment.
 
 Module map:
 - `core.py` — orchestration (`delineate`, `trace_downstream`, `downloader`).
