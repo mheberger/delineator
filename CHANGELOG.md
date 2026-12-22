@@ -110,12 +110,34 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   in one piece, on the side of the point you gave, so its longitudes can run
   a little past 180 or -180. KML allows no such longitudes, so in a KML file
   it is cut at the meridian; GDAL used to stretch it around the globe.
-- The rasters for megabasin 35 end at 180° and at 50° N, and are blank over a
-  few islands, among them Wrangel Island. High-res mode failed there, or cut
-  the watershed or flow path off at the edge without saying so. Where the
-  rasters don't cover what they are needed for, `delineate()` and
-  `trace_downstream()` now log a warning and give the low-res result. The
-  same goes for seven coastal unit catchments in megabasin 54.
+- Data version v5: the rasters now cover every unit catchment. Those for
+  megabasin 35 ended at 180° and at 50° N, and were blank over a few islands,
+  among them Wrangel Island. In 12 other megabasins (18, 25, 28, 29, 41, 52, 53,
+  54, 55, 56, 66 and 72), 32 of the 5° MERIT Hydro tiles had been left out. What
+  they hold is about 200 unit catchments, nearly all on small islands, such as
+  Sable Island, Tuvalu and many of the Marshall Islands. High-res mode failed in
+  these places, or cut the watershed or flow path off at the edge without saying
+  so. In all other unit catchments, the rasters have the same values as before.
+- Data version v5 corrects areas in megabasin 35. For unit catchments that cross
+  the 180° meridian, `area_km2` in `basins35.db` was up to hundreds of thousands
+  of km² too large. So was `uparea` in `rivers35.db` for the 306 river reaches at
+  and below the meridian, and with it the `uparea` of rivers and flow paths there.
+- Data version v5 completes the watersheds of four inland sinks, in megabasins 46,
+  47 and 66. Three small rivers, each draining 25.1 km², were not joined to the sink
+  they end in, because the script that found the sinks used the old pixel areas (see
+  above). At a sink in the Atacama (-24.2275, -67.6458), the two rivers that end
+  there were not joined at all: its watershed was 6,614 km² and is now 6,834 km².
+  That sink's unit catchment is new, 66800055, and the ones that had that number and
+  up in megabasin 66 have moved up by one.
+- The default data folder is now `v5`, so delineator downloads each megabasin's
+  data files again on first use, the unchanged ones included. If you keep the
+  data in your own folder (`--data-dir`, `DELINEATOR_DATA_DIR`), the v4 files
+  there still work. To get the corrections, download the rasters of the 13
+  megabasins above again, `basins46.db`, `basins47.db` and `basins66.db`, and for
+  megabasin 35 all four files: its two databases and its rasters belong together.
+- Where the rasters don't cover what they are needed for, as with v4 files in the
+  places above, `delineate()` and `trace_downstream()` now log a warning and give
+  the low-res result.
 
 
 ## [3.0.0] - 2026-12-12

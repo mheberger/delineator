@@ -1,9 +1,9 @@
 """
 Tests for megabasin 35, which continues past the 180° meridian into easternmost Russia.
 
-Its data files store the longitudes there as 180 to 191, and its rasters end
-at 180°. Users give and get longitudes between -180 and 180, and where there
-are no rasters, high-res mode falls back to low-res.
+Its data files store the longitudes there as 180 to 191. Up to data version v4,
+its rasters end at 180°. Users give and get longitudes between -180 and 180, and
+where there are no rasters, high-res mode falls back to low-res.
 
 The real files are far too big for these tests. A stand-in is made from the
 bundled Iceland data instead: the 83 unit catchments of one river, moved east
@@ -80,7 +80,7 @@ def stand_in(tmp_path_factory):
     """
     Data directories for the stand-in, which differ in their rasters.
 
-    ``cut`` has rasters that end at 180°, like the real ones, ``wide`` has
+    ``cut`` has rasters that end at 180°, like those of data v4, ``wide`` has
     rasters that cover the whole basin, and in ``blank`` they are empty.
     """
     root = tmp_path_factory.mktemp("megabasin35")
@@ -256,7 +256,7 @@ def test_delineate_stays_high_res_if_all_the_flow_is_on_the_rasters(stand_in, ca
 
 def test_blank_rasters_fall_back_to_low_res(stand_in, caplog):
     """
-    Where the rasters are blank, as over Wrangel Island, the results are low-res too.
+    Where the rasters are blank, as over Wrangel Island in data v4, the results are low-res too.
 
     Up to delineator 3.0.0, delineate() returned None there, and
     trace_downstream() a flow path that ended at once.

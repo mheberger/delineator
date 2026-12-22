@@ -254,7 +254,7 @@ def delineator_dir():
     on the operating system, or the location in the DELINEATOR_DATA_DIR
     environment variable, if it is set. "Data files" is the folder the data
     files are actually in. For the default location, this is a version-named
-    subfolder of the data directory (e.g. v4/). For DELINEATOR_DATA_DIR, it is
+    subfolder of the data directory (e.g. v5/). For DELINEATOR_DATA_DIR, it is
     the same folder. The data for Iceland (megabasin 27) is bundled with the
     package and is not in either folder.
 

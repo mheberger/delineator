@@ -93,7 +93,7 @@ listed in `constants.VALID_MEGABASINS`. Each megabasin needs four data files:
   levels let the code dissolve a handful of large polygons instead of thousands of small
   ones at runtime.
 - When `constants.HASHES` changes because data files were regenerated, bump
-  `constants.DATA_DIR_NAME` (e.g. `"v3"` → `"v4"`). Default-managed data lives in a
+  `constants.DATA_DIR_NAME` (e.g. `"v4"` → `"v5"`). Default-managed data lives in a
   version-named subfolder so corrected files land in a fresh directory; user-supplied
   data dirs (CLI `--data-dir`, `DELINEATOR_DATA_DIR`, or `DelineatorConfig(data_dir=...)`)
   use a flat layout. See `settings.DelineatorConfig._resolve_data_dir`.
@@ -126,8 +126,8 @@ listed in `constants.VALID_MEGABASINS`. Each megabasin needs four data files:
   from the largest inflowing reach, `get_upstream_area` sums the inflows' `uparea`, and
   `trace_downstream` ends at the sink. One with no inflow gets `_split_catchment(...,
   no_reach=True)`, like a coastal one. Built by `data_mgmt/2_catchments/find_catchment_gaps.py`
-  (review GeoPackage) and `append_sink_catchments.py` (4,898 in 42 megabasins, 16 of them
-  closed basins; 10,060 catchments re-pointed; `--revert` undoes it). They lie inside the
+  (review GeoPackage) and `append_sink_catchments.py` (4,899 in 42 megabasins, 16 of them
+  closed basins; 10,065 catchments re-pointed; `--revert` undoes it). They lie inside the
   megabasin outlines, so the raster masks already cover them. The one exception was a gap
   in Jamaica (76800003) that the old outline had a hole over; megabasin 76's rasters were
   re-masked with the hand-edited outline and its sink catchments rebuilt (see the script's notes).
@@ -139,7 +139,8 @@ listed in `constants.VALID_MEGABASINS`. Each megabasin needs four data files:
 - Since v4, the rasters are blank outside their megabasin and stored as 256×256 tiles
   (flowdir ZSTD, accum lossless LERC_ZSTD). The tiles make the small windowed reads in
   `merit_detailed` about 10× faster than the old one-row strips. They're built by
-  `data_mgmt/0_raster/mask_rasters.py`; its README has the benchmarks.
+  `data_mgmt/0_raster/merge_rasters.py` (5° tiles to one file per megabasin, from the
+  list in `basins_tiles.csv`) and then `mask_rasters.py`; its README has the benchmarks.
 - **Megabasin 35 continues past the 180° meridian** (`constants.MEGABASINS_PAST_180`):
   its outline, catchments and rivers have longitudes up to 191.0 there (169.0° W, 2,638
   unit catchments). The public functions take longitudes in (-180, 180).
@@ -148,13 +149,20 @@ listed in `constants.VALID_MEGABASINS`. Each megabasin needs four data files:
   results back, whole: a watershed that crosses 180° is never split, and runs past ±180
   (except in KML files, where `util._cut_at_180` cuts it).
   `building_blocks` geometries keep the data's longitudes, so that pieces fit together.
-- **The rasters don't cover every unit catchment.** `flowdir35.tif` and `accum35.tif` end at
-  180° and at 50° N, and are blank over Wrangel Island and a few others (their 5° tiles
-  weren't in the mosaic); 7 coastal catchments of megabasin 54 are outside its rasters. `merit_detailed`
-  raises `_NoRasterData` if the rasters don't cover the outlet, or if some of what drains
-  to it may be past their edge, and `core` falls back to low-res with a warning. pysheds
-  leaves the outermost row and column of its grid out of every catchment, so the edge
-  check looks at two. Nothing in the code needs to change if wider rasters are made.
+- **Since v5, the rasters cover every unit catchment** in all 60 megabasins (checked for
+  each of the 1,502 pairs of a megabasin and a 5° tile that its catchments reach into).
+  In v4, `basins_tiles.csv` had left out 32 tiles in 12 megabasins, nearly all small
+  islands, and megabasin 35's rasters ended at 180° and 50° N. Only those 13 megabasins'
+  rasters differ between v4 and v5 (18, 25, 28, 29, 35, 41, 52-56, 66, 72). If unit
+  catchments are ever added, check the tile list again.
+- Users may still have v4 rasters in their own data folder, so the code doesn't assume
+  full coverage. `merit_detailed` raises `_NoRasterData` if the rasters don't cover the
+  outlet, are blank there, or if some of what drains to it may be past their edge, and
+  `core` falls back to low-res with a warning. pysheds leaves the outermost row and column
+  of its grid out of every catchment, so the edge check looks at two.
+- v5 also corrects the areas in megabasin 35 (`area_km2` in `basins35.db`, `uparea` in
+  `rivers35.db`) for what crosses or lies downstream of 180°. The two files belong
+  together: high-res mode subtracts one from the other. See `data_mgmt/README.md`, step 5.
 - The runtime never loads the SpatiaLite extension (removed July 2026 after benchmarks
   showed no advantage once the DBs had attribute indexes). The `.db` files are still
   SpatiaLite-format — `data_mgmt/` uses SpatiaLite to build them, and `spatial.py`

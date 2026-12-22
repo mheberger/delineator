@@ -737,21 +737,20 @@ Certain landscapes are inherently challenging for any automated tool:
 - **Heavily engineered basins** — irrigation canals, inter-basin transfers, and 
 pipelines can reroute water in ways that no terrain-based algorithm can detect.
 
-### Where only low-res results are available
+### Easternmost Russia, past the 180° meridian
 
-The raster data doesn't cover all of megabasin 35, in the Russian Far East. It
-has none east of the 180° meridian, on the Kuril Islands south of 50° N, or on
-Wrangel Island and a few of the Aleutian Islands. For an outlet there,
+Megabasin 35 continues past the 180° meridian, to 169° W. Give longitudes
+between -180 and 180 as usual, for example -175 in Chukotka. A watershed that
+crosses the meridian is not cut in two. It stays in one piece on the side of the
+outlet, so some of its longitudes are past 180 or -180. (KML doesn't allow that,
+so KML files have it in two parts.)
+
+If you keep the data files in your own folder, download the ones for megabasin 35
+again if they are older than data version v5. The older rasters end at 180°, and
+have gaps on some islands and coasts in 12 other megabasins too (see the
+[changelog](CHANGELOG.md)). For an outlet that the rasters don't cover,
 `delineate()` logs a warning and works as with `high_res=False`: the watershed
-includes the whole unit catchment of the outlet, even the part downstream of
-it. On a coast, that can be the shore of a whole island. A flow path starts at
-the upstream end of the river reach in the point's unit catchment, so from a
-coastal slope with no river there is none to trace.
-
-Give longitudes between -180 and 180 as usual, for example -175 in Chukotka. A
-watershed that crosses the 180° meridian is not cut in two. It stays in one
-piece on the side of the outlet, so some of its longitudes are past 180 or -180.
-(KML doesn't allow that, so KML files have it in two parts.)
+includes the whole unit catchment of the outlet, even the part downstream of it.
 
 ### The most common error: incorrect pour point snapping
 

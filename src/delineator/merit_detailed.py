@@ -37,9 +37,10 @@ class _NoRasterData(Exception):
     """
     The rasters have no data where a split or a flow path needs them.
 
-    Megabasin 35 (easternmost Russia) continues past the 180° meridian and
-    south of 50° N, where its rasters end, and they are blank over a few of its
-    islands. There, delineate() and trace_downstream() do without the rasters,
+    Since data version v5, the rasters cover every unit catchment, but users may
+    have older ones in their own data folder. In v4, those for megabasin 35
+    (easternmost Russia) end at 180° and 50° N, and some islands are blank or
+    left out. There, delineate() and trace_downstream() do without the rasters,
     as with high_res=False. The message is a full sentence for their warning.
     """
 

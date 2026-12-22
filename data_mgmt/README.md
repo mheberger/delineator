@@ -68,8 +68,8 @@ groups that matter end in an inland sink with reaches flowing in.
 catchment* (COMID `NN8xxxxx`, `nextdown` 0) and points the catchments of the
 reaches that end in the sink at it, so that the whole closed basin drains to a
 single catchment. A few small closed basins with no reach at all were gaps too,
-and get a sink catchment of their own. In all, 4,898 sink catchments were added
-in 42 megabasins (16 of them closed basins with no reach), and 10,060
+and get a sink catchment of their own. In all, 4,899 sink catchments were added
+in 42 megabasins (16 of them closed basins with no reach), and 10,065
 catchments were re-pointed at them. Sink catchments are not part of Levels 1
 to 4 either. This must run after the coastal catchments are appended, so that
 the coastal hillslopes don't show up as gaps.

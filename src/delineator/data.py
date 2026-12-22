@@ -14,7 +14,7 @@ that corrected files download to a fresh folder; _warn_stale_data() looks
 for the older folders beside it:
 
     <data directory>/
-    ├── v4/          <- DATA_DIR_NAME: the current data files
+    ├── v5/          <- DATA_DIR_NAME: the current data files
     │    ├── accum73.tif
     │    ├── basins73.db
     ├── v3/          <- an older version; flagged by _warn_stale_data()
@@ -35,7 +35,7 @@ logger = logging.getLogger(__name__)
 
 _STALE_WARNED = False
 
-# Names of version folders, the current one (DATA_DIR_NAME) and older ones: "v4", "v2.3"
+# Names of version folders, the current one (DATA_DIR_NAME) and older ones: "v5", "v2.3"
 _VERSION_DIR = re.compile(r"v\d+(\.\d+)*")
 
 # A data file's name is its kind and its megabasin ID: basins27.db, rivers27.db,
@@ -51,7 +51,7 @@ def _warn_stale_data(config: DelineatorConfig) -> None:
     Warn once if data from an older package version is present.
 
     The current data lives in a version-named subdirectory of the data
-    directory (see DATA_DIR_NAME, currently 'v4'). When the data files change, that name
+    directory (see DATA_DIR_NAME, currently 'v5'). When the data files change, that name
     is bumped, so the corrected files download to a fresh folder and the
     buggy ones become unreachable. The old folders are not deleted
     automatically; this function logs a one-time warning listing them so
