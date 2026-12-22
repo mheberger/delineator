@@ -102,6 +102,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   of one name always go together, as the layers of a GeoPackage do. Only the
   files of the watershed being replaced are deleted, and never a flow path
   with the same id.
+- Easternmost Russia, from 180° to 169° W, could not be reached: points there
+  were "not in any megabasin". The data for megabasin 35 has always covered
+  it, with longitudes of 180 to 191. `delineate()`, `trace_downstream()` and
+  `building_blocks` now find those points, and results are given in the usual
+  longitudes. A watershed or flow path that crosses the 180° meridian stays
+  in one piece, on the side of the point you gave, so its longitudes can run
+  a little past 180 or -180. KML allows no such longitudes, so in a KML file
+  it is cut at the meridian; GDAL used to stretch it around the globe.
+- The rasters for megabasin 35 end at 180° and at 50° N, and are blank over a
+  few islands, among them Wrangel Island. High-res mode failed there, or cut
+  the watershed or flow path off at the edge without saying so. Where the
+  rasters don't cover what they are needed for, `delineate()` and
+  `trace_downstream()` now log a warning and give the low-res result. The
+  same goes for seven coastal unit catchments in megabasin 54.
 
 
 ## [3.0.0] - 2026-12-12

@@ -76,6 +76,20 @@ the coastal hillslopes don't show up as gaps.
 
 5. Load the rivers to a spatialite database with `make_sqlite_rivers.py`
 
+In megabasin 35, the areas of the catchments that cross the 180° meridian came
+out far too large, up to hundreds of thousands of km². Two corrections are
+needed, in this order:
+
+   - In `basins35.db`, set `area_km2` to the ellipsoidal area (WGS84, km²) for
+     the polygons that cross 180°, in all five levels: 100 polygons in
+     `l0_basins`, and 91, 86, 20 and 3 in `l1_basins` to `l4_basins`. I did
+     this in QGIS.
+   - In `rivers35.db`, run `fix_uparea_past_180.py`. It recomputes `uparea` from
+     the corrected `basins35.db` for the 306 reaches at and below the meridian.
+
+Use the two corrected files together. With only one of them, some high-res
+areas near 180° come out far too large.
+
 6. Load the megabasins to a spatialite database with `make_megabasins_db.py`,
 then extend the outlines to cover the coastal catchments with
 `extend_megabasins_with_coastal.py`. Most of them lie outside the original

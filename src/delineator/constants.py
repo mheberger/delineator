@@ -11,6 +11,12 @@ EARTH_RADIUS_KM = 6371.0088  # authalic sphere radius, WGS84
 KM_PER_DEGREE = math.pi * EARTH_RADIUS_KM / 180  # great-circle km per degree of arc, ≈111.195
 
 
+# Megabasins that continue past the 180° meridian. Their data files store the
+# longitudes there as more than 180, so that no polygon is cut in two:
+# easternmost Russia runs to 191.0° (169.0° W) in megabasin 35. See
+# spatial._data_longitude().
+MEGABASINS_PAST_180 = (35,)
+
 # Drainage area above which MERIT-Basins defines a river reach (and gives it
 # a unit catchment). A property of the dataset, independent of the user's
 # snapping threshold (config.stream_threshold_km2). An outlet whose cell drains

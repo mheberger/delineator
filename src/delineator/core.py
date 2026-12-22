@@ -12,6 +12,7 @@ import logging
 from array import array
 from collections import OrderedDict
 from contextlib import closing
+from itertools import product
 from pathlib import Path
 from typing import Any
 import geopandas as gpd
@@ -33,11 +34,11 @@ from delineator.constants import (
 )
 from delineator.data import _find_data_file
 from delineator.util import _validate_outlet_coordinates, _close_holes, _get_polygon_area
-from delineator.spatial import _point_in_polygon_analysis
+from delineator.spatial import _data_longitude, _from_data_longitudes, _point_in_polygon_analysis
 from delineator.queries import get_upstream_comids, get_home_unit_catchment_geom_and_area, get_hierarchical_basins, \
     get_upstream_geometries, get_rivers, get_upstream_area, get_downstream_reaches, get_reach_geometry, \
     _is_coastal_catchment, _is_sink_catchment
-from delineator.merit_detailed import _drainage_between, _split_catchment, _trace_flow_path
+from delineator.merit_detailed import _drainage_between, _NoRasterData, _split_catchment, _trace_flow_path
 from delineator.settings import DelineatorConfig
 from delineator.smoothing import _smooth_river_geometry, _smooth_watershed_geometry
 
@@ -265,11 +266,26 @@ def _enable_verbose_logging(config: DelineatorConfig) -> None:
 
 
 def _find_megabasin(point: Point, config: DelineatorConfig) -> int | None:
-    """Return the ID of the megabasin containing *point* (within ``config.search_dist`` km), or None."""
+    """
+    Return the ID of the megabasin containing *point* (within ``config.search_dist`` km), or None.
+
+    The longitude of *point* is between -180 and 180. The outline of a
+    megabasin that continues past 180° has longitudes above 180 there (see
+    spatial._data_longitude), so a point in the western hemisphere is looked
+    up 360° farther east too.
+    """
+    points = [point] if point.x >= 0 else [point, Point(point.x + 360, point.y)]
+    megabasin = None
     with closing(sqlite3.connect(MEGABASINS_DB_FILE)) as megabasins_db_conn:
-        megabasin = _point_in_polygon_analysis(megabasins_db_conn, point, table='megabasins',
-                                               geom_col='geometry', id_col='basin',
-                                               search_dist_km=config.search_dist)
+        # Try both longitudes for a megabasin that contains the point before
+        # looking for one nearby: at the Bering Strait, Alaska may be near a
+        # point in Russia
+        for search_dist, candidate in product((None, config.search_dist), points):
+            megabasin = _point_in_polygon_analysis(megabasins_db_conn, candidate, table='megabasins',
+                                                   geom_col='geometry', id_col='basin',
+                                                   search_dist_km=search_dist)
+            if megabasin is not None:
+                break
     if megabasin not in VALID_MEGABASINS:
         return None
     return megabasin
@@ -371,7 +387,11 @@ def delineate(lat: float, lng: float, config: DelineatorConfig | None = None) ->
             return None, None, None
 
         logger.info(f"Your watershed is in megabasin {megabasin}")
-        return _delineate_in_megabasin(megabasin, lat, lng, config)
+        data_lng = _data_longitude(lng, megabasin)
+        results = _delineate_in_megabasin(megabasin, lat, data_lng, config)
+        if data_lng != lng:
+            results = tuple(_from_data_longitudes(gdf) for gdf in results)
+        return results
     except Exception as e:
         # Deliberately broad: a bad file must not stop a program partway through a list of outlets
         _warn_failed("delineate the watershed for outlet", lat, lng, megabasin, e)
@@ -385,9 +405,11 @@ def _delineate_in_megabasin(megabasin: int, lat: float, lng: float, config: Deli
     The rest of delineate(), once the outlet's megabasin is known.
 
     Unlike delineate(), it lets exceptions through, such as those from reading
-    a damaged data file.
+    a damaged data file. It takes and returns longitudes as in the megabasin's
+    data files (see spatial._data_longitude).
     """
     requested_outlet = Point(lng, lat)
+    high_res = config.high_res
 
     # Step 3: Determine the unit catchment of the outlet
     basins_db_file = f'basins{megabasin}.db'
@@ -430,13 +452,20 @@ def _delineate_in_megabasin(megabasin: int, lat: float, lng: float, config: Deli
     # First, get the home unit catchment geometry as a shapely Polygon
     home_unit_catchment_polygon, home_catchment_area = get_home_unit_catchment_geom_and_area(basins_db_path,
                                                                                              home_unit_catchment)
-    if config.high_res:
+    if high_res:
         # Perform the split - returns the portion of the home catchment upstream of the outlet using raster methods.
         # Also reports whether the outlet is on the home catchment's river reach. If it is not (it is on a
         # small tributary within the home catchment), none of the upstream unit catchments drain to it.
-        split_catchment_polygon, lat_snapped, lon_snapped, on_mainstem = _split_catchment(
-            megabasin, lat, lng, home_unit_catchment_polygon, config, no_reach=no_reach,
-            has_inflow=not is_singleton)
+        try:
+            split_catchment_polygon, lat_snapped, lon_snapped, on_mainstem = _split_catchment(
+                megabasin, lat, lng, home_unit_catchment_polygon, config, no_reach=no_reach,
+                has_inflow=not is_singleton)
+        except _NoRasterData as e:
+            logger.warning(f"{e} The watershed is delineated in low-res mode instead: it includes the "
+                           "whole unit catchment of the outlet, even the part downstream of it.")
+            high_res = False
+
+    if high_res:
         if split_catchment_polygon is None:
             return None, None, None
 
@@ -468,8 +497,8 @@ def _delineate_in_megabasin(megabasin: int, lat: float, lng: float, config: Deli
     if is_singleton:
         # In high-res mode, a failed split has already returned above. Low-res
         # mode does no split, so the watershed is the whole home catchment.
-        watershed_polygon = split_catchment_polygon if config.high_res else home_unit_catchment_polygon
-    elif config.high_res and not on_mainstem:
+        watershed_polygon = split_catchment_polygon if high_res else home_unit_catchment_polygon
+    elif high_res and not on_mainstem:
         # Nothing upstream drains to the outlet: it lies on a small tributary
         # inside the home catchment (or off the river network, with snapping
         # disabled). The watershed is just the local split.
@@ -492,7 +521,7 @@ def _delineate_in_megabasin(megabasin: int, lat: float, lng: float, config: Deli
         # high-res mode, whole in low-res mode) is merged in here.
         upstream_union = _get_upstream_union(basins_db_path, home_unit_catchment,
                                              basins_dict, config.cache)
-        home_geom = split_catchment_polygon if config.high_res else home_unit_catchment_polygon
+        home_geom = split_catchment_polygon if high_res else home_unit_catchment_polygon
         watershed_polygon = unary_union([upstream_union, home_geom])
 
     # Fill interior "donut holes". These appear both in raster-split home
@@ -505,7 +534,7 @@ def _delineate_in_megabasin(megabasin: int, lat: float, lng: float, config: Deli
 
     # The snapped outlet only exists in high-res mode (the low-res path does no
     # snapping and never defines lat_snapped/lon_snapped).
-    if config.high_res:
+    if high_res:
         watershed_gdf["outlet_lat"] = round(lat_snapped, 4)
         watershed_gdf["outlet_lng"] = round(lon_snapped, 4)
 
@@ -559,7 +588,7 @@ def _delineate_in_megabasin(megabasin: int, lat: float, lng: float, config: Deli
             logger.warning("Could not determine the upstream area; "
                            "the watershed is returned without area_km2.")
             watershed_area = None
-        elif config.high_res:
+        elif high_res:
             watershed_area = inflow_area + split_catchment_area
         else:
             # Low-res mode merges in the whole home catchment
@@ -602,7 +631,7 @@ def _delineate_in_megabasin(megabasin: int, lat: float, lng: float, config: Deli
 
     # Step 9: Create a GeoDataFrame of the requested and snapped outlet point
     if config.outlets:
-        if config.high_res:
+        if high_res:
             snapped_outlet = Point(lon_snapped, lat_snapped)
             outlets_gdf = gpd.GeoDataFrame(
                 [
@@ -709,7 +738,9 @@ def trace_downstream(lat: float, lng: float, config: DelineatorConfig | None = N
             logger.warning(
                 "The point is not in any megabasin. Check that it is over land. Maybe you flipped the lat/lng?")
             return None
-        return _trace_downstream_in_megabasin(megabasin, lat, lng, config)
+        data_lng = _data_longitude(lng, megabasin)
+        path = _trace_downstream_in_megabasin(megabasin, lat, data_lng, config)
+        return path if data_lng == lng else _from_data_longitudes(path)
     except Exception as e:
         # Deliberately broad, as in delineate()
         _warn_failed("trace the flow path from", lat, lng, megabasin, e)
@@ -718,8 +749,14 @@ def trace_downstream(lat: float, lng: float, config: DelineatorConfig | None = N
 
 def _trace_downstream_in_megabasin(megabasin: int, lat: float, lng: float,
                                    config: DelineatorConfig) -> gpd.GeoDataFrame | None:
-    """The rest of trace_downstream(), once the point's megabasin is known. It lets exceptions through."""
+    """
+    The rest of trace_downstream(), once the point's megabasin is known.
+
+    It lets exceptions through, and takes and returns longitudes as in the
+    megabasin's data files (see spatial._data_longitude).
+    """
     start_point = Point(lng, lat)
+    high_res = config.high_res
 
     basins_db_file = f'basins{megabasin}.db'
     basins_db_path = _find_data_file(basins_db_file, config)
@@ -734,9 +771,16 @@ def _trace_downstream_in_megabasin(megabasin: int, lat: float, lng: float,
             logger.warning("The point is not in any unit catchment. Check that it is over land.")
             return None
 
-        if config.high_res:
+        if high_res:
             catchment_reach = _CatchmentReaches(basins_db_conn, basins_db_path, config)
-            walk = _trace_flow_path(megabasin, lat, lng, config, catchment_reach)
+            try:
+                walk = _trace_flow_path(megabasin, lat, lng, config, catchment_reach)
+            except _NoRasterData as e:
+                logger.warning(f"{e} The flow path is traced in low-res mode instead: it starts at the "
+                               "upstream end of the river reach in the point's unit catchment.")
+                high_res = False
+
+        if high_res:
             if walk is None:
                 return None
             raster_coords, raster_uparea, on_reach = walk
@@ -760,8 +804,10 @@ def _trace_downstream_in_megabasin(megabasin: int, lat: float, lng: float,
         else:
             if _is_coastal_catchment(home_unit_catchment) or _is_sink_catchment(home_unit_catchment):
                 kind = "Coastal" if _is_coastal_catchment(home_unit_catchment) else "Sink"
-                logger.warning(f"{kind} unit catchments have no river reach. Use high_res=True to "
-                               "trace the flow path from this point on the flow direction raster.")
+                advice = "" if config.high_res else (
+                    " Use high_res=True to trace the flow path from this point on the flow direction raster.")
+                logger.warning(f"{kind} unit catchments have no river reach, so there is no flow path "
+                               f"to trace in low-res mode.{advice}")
                 return None
             raster_coords = None
             first_reach = home_unit_catchment

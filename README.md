@@ -737,6 +737,22 @@ Certain landscapes are inherently challenging for any automated tool:
 - **Heavily engineered basins** — irrigation canals, inter-basin transfers, and 
 pipelines can reroute water in ways that no terrain-based algorithm can detect.
 
+### Where only low-res results are available
+
+The raster data doesn't cover all of megabasin 35, in the Russian Far East. It
+has none east of the 180° meridian, on the Kuril Islands south of 50° N, or on
+Wrangel Island and a few of the Aleutian Islands. For an outlet there,
+`delineate()` logs a warning and works as with `high_res=False`: the watershed
+includes the whole unit catchment of the outlet, even the part downstream of
+it. On a coast, that can be the shore of a whole island. A flow path starts at
+the upstream end of the river reach in the point's unit catchment, so from a
+coastal slope with no river there is none to trace.
+
+Give longitudes between -180 and 180 as usual, for example -175 in Chukotka. A
+watershed that crosses the 180° meridian is not cut in two. It stays in one
+piece on the side of the outlet, so some of its longitudes are past 180 or -180.
+(KML doesn't allow that, so KML files have it in two parts.)
+
 ### The most common error: incorrect pour point snapping
 
 Even in well-behaved terrain, the most frequent source of error is pour point 

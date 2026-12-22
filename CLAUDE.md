@@ -140,6 +140,21 @@ listed in `constants.VALID_MEGABASINS`. Each megabasin needs four data files:
   (flowdir ZSTD, accum lossless LERC_ZSTD). The tiles make the small windowed reads in
   `merit_detailed` about 10× faster than the old one-row strips. They're built by
   `data_mgmt/0_raster/mask_rasters.py`; its README has the benchmarks.
+- **Megabasin 35 continues past the 180° meridian** (`constants.MEGABASINS_PAST_180`):
+  its outline, catchments and rivers have longitudes up to 191.0 there (169.0° W, 2,638
+  unit catchments). The public functions take longitudes in (-180, 180).
+  `spatial._data_longitude` converts a point to the data's longitude once the megabasin is
+  known, everything inside works in those, and `spatial._from_data_longitudes` moves the
+  results back, whole: a watershed that crosses 180° is never split, and runs past ±180
+  (except in KML files, where `util._cut_at_180` cuts it).
+  `building_blocks` geometries keep the data's longitudes, so that pieces fit together.
+- **The rasters don't cover every unit catchment.** `flowdir35.tif` and `accum35.tif` end at
+  180° and at 50° N, and are blank over Wrangel Island and a few others (their 5° tiles
+  weren't in the mosaic); 7 coastal catchments of megabasin 54 are outside its rasters. `merit_detailed`
+  raises `_NoRasterData` if the rasters don't cover the outlet, or if some of what drains
+  to it may be past their edge, and `core` falls back to low-res with a warning. pysheds
+  leaves the outermost row and column of its grid out of every catchment, so the edge
+  check looks at two. Nothing in the code needs to change if wider rasters are made.
 - The runtime never loads the SpatiaLite extension (removed July 2026 after benchmarks
   showed no advantage once the DBs had attribute indexes). The `.db` files are still
   SpatiaLite-format — `data_mgmt/` uses SpatiaLite to build them, and `spatial.py`

@@ -17,6 +17,12 @@ Unit catchments are identified by their MERIT-Basins COMID, an 8-digit
 integer whose first two digits are the megabasin, e.g. 27000798. Coordinates
 are (lat, lng) in decimal degrees, and geometries are in EPSG:4326.
 
+Geometries keep the longitudes of the data files, so that the pieces of a
+watershed always fit together. Megabasin 35 continues past the 180° meridian
+into easternmost Russia, with longitudes of 180 to 191 there. The points you
+give are between -180 and 180 as everywhere else, e.g. -175 for 185.
+``delineate()`` and ``trace_downstream()`` convert their results.
+
 Errors:
 
 - Invalid arguments (coordinates out of range, a number that is not a
@@ -54,11 +60,11 @@ from shapely.geometry import MultiPolygon, Point, Polygon
 from delineator.constants import VALID_MEGABASINS
 from delineator.core import _enable_verbose_logging, _find_megabasin
 from delineator.data import _find_data_file
-from delineator.merit_detailed import _split_catchment
+from delineator.merit_detailed import _NoRasterData, _split_catchment
 from delineator.queries import (_is_coastal_catchment, _is_sink_catchment,
                                 get_home_unit_catchment_geom_and_area, get_upstream_comids)
 from delineator.settings import DelineatorConfig
-from delineator.spatial import _point_in_polygon_analysis
+from delineator.spatial import _data_longitude, _point_in_polygon_analysis
 from delineator.util import _close_holes, _get_polygon_area, _validate_outlet_coordinates
 
 __all__ = [
@@ -229,12 +235,12 @@ def find_unit_catchment(lat: float, lng: float, config: DelineatorConfig | None 
     """
     config = _resolve(config)
     lat, lng = _validate_outlet_coordinates(lat, lng)
-    point = Point(lng, lat)
-    megabasin = _find_megabasin(point, config)
+    megabasin = _find_megabasin(Point(lng, lat), config)
     if megabasin is None:
         logger.warning(f"The point {lat}, {lng} is not in any megabasin. Check that it is over land.")
         return None
 
+    point = Point(_data_longitude(lng, megabasin), lat)
     basins_db_path = _require_data_file(f"basins{megabasin}.db", config)
     with closing(sqlite3.connect(basins_db_path)) as conn:
         comid = _point_in_polygon_analysis(conn, point, table="l0_basins", id_col="comid",
@@ -407,8 +413,9 @@ def split_catchment(comid: int, lat: float, lng: float,
     -------
     SplitCatchment or None
         The polygon, the snapped outlet, and whether the outlet is on the
-        unit catchment's river reach. None if the outlet can't be snapped or
-        the raster step fails; a warning gives the reason.
+        unit catchment's river reach. None if the outlet can't be snapped,
+        the rasters don't cover it, or the raster step fails; a warning
+        gives the reason.
 
     Raises
     ------
@@ -422,6 +429,7 @@ def split_catchment(comid: int, lat: float, lng: float,
     lat, lng = _validate_outlet_coordinates(lat, lng)
     megabasin = _megabasin_of_comid(comid)
     comid = int(comid)
+    lng = _data_longitude(lng, megabasin)
 
     basins_db_path = _require_data_file(f"basins{megabasin}.db", config)
     for name in (f"flowdir{megabasin}.tif", f"accum{megabasin}.tif"):
@@ -439,8 +447,12 @@ def split_catchment(comid: int, lat: float, lng: float,
     no_reach = _is_coastal_catchment(comid) or (_is_sink_catchment(comid) and not has_inflow)
 
     polygon, _ = get_home_unit_catchment_geom_and_area(basins_db_path, comid)
-    split, lat_snap, lng_snap, on_mainstem = _split_catchment(megabasin, lat, lng, polygon, config,
-                                                              no_reach=no_reach, has_inflow=has_inflow)
+    try:
+        split, lat_snap, lng_snap, on_mainstem = _split_catchment(megabasin, lat, lng, polygon, config,
+                                                                  no_reach=no_reach, has_inflow=has_inflow)
+    except _NoRasterData as e:
+        logger.warning(f"{e} The unit catchment can't be split there.")
+        return None
     if split is None or lat_snap is None or lng_snap is None:
         return None
     return SplitCatchment(polygon=split, lat=float(lat_snap), lng=float(lng_snap),

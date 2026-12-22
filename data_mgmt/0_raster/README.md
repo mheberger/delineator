@@ -36,6 +36,16 @@ Plugins > Python console.
 - qgis_merge_accum_rasters.py
 - qgis_merge_flowdir_rasters.py
 
+Since December 2026, both kinds of raster can also be merged without QGIS, using
+`merge_rasters.py`. Its output is identical to that of the QGIS scripts. It reads
+the tile list from the `basins_tiles.csv` in this folder. If a megabasin's tile is
+missing, it says so and doesn't merge that megabasin, where QGIS leaves a gap.
+
+```powershell
+.venv\Scripts\python.exe data_mgmt\0_raster\merge_rasters.py accum C:\path\to\accum_tiles C:\path\to\merged --basin 35
+.venv\Scripts\python.exe data_mgmt\0_raster\merge_rasters.py flowdir C:\path\to\fdir_tiles C:\path\to\merged --basin 35
+```
+
 ## Masking the rasters to their megabasin
 
 November 2026

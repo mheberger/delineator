@@ -1,5 +1,8 @@
 """
 Import the list of rasters as externally-linked files.
+
+*** Meant to be run in the QGIS Python Console ***
+
 """
 
 import csv

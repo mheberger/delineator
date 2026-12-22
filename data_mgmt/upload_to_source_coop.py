@@ -7,10 +7,20 @@ What it does
 2. Computes a SHA-256 checksum for each file (needed by pooch to verify downloads).
 3. Uploads each file to s3://ACCOUNT_ID/PRODUCT_ID/<relative path> through the
    Source Cooperative data proxy (https://data.source.coop), using multipart,
-   parallel transfers. Files already on Source with the same size are skipped,
-   so you can simply re-run the script if it gets interrupted.
+   parallel transfers. Files already on Source with the same contents are
+   skipped, so you can simply re-run the script if it gets interrupted. A file
+   with different contents is replaced. The contents are compared by ETag, a
+   checksum S3 keeps for each file (see checksums_of). Sizes are not enough:
+   correcting numbers in a .db file doesn't change its size.
 4. Writes REGISTRY_FILE ("<relative path> sha256:<hash>" per line), which you
    ship inside the delineator package for pooch.
+
+Replacing a data file breaks its download for the delineator releases that are
+already out: they expect the old file's SHA-256. So upload corrected files only
+when the release with the new constants.HASHES and DATA_DIR_NAME is ready. Set
+DRY_RUN = True first, to see which files would be replaced. There may be ones
+you don't expect: a program such as QGIS can write layer statistics to a .db
+file when you only look at it.
 
 One-time setup (in a terminal, not in this script)
 --------------------------------------------------
@@ -30,12 +40,15 @@ Then edit the constants below and run this file from your IDE.
 
 from pathlib import Path
 import hashlib
+import math
 import os
 import shutil
 import sys
 
 import boto3
 from boto3.s3.transfer import TransferConfig
+from botocore import UNSIGNED
+from botocore.config import Config
 from botocore.exceptions import ClientError
 
 # ---------------------------------------------------------------------------
@@ -49,20 +62,52 @@ AWS_PROFILE = "source-coop"                 # profile name from ~/.aws/config
 ENDPOINT_URL = "https://data.source.coop"
 
 REGISTRY_FILE = Path("registry.txt")        # output, for pooch
-DRY_RUN = False                             # True = list + hash only, no upload
+DRY_RUN = False                             # True = hash and compare only, no upload
 
 MAX_CONCURRENCY = 8                         # parallel part uploads per file
 CHUNK_SIZE_MB = 64                          # multipart chunk size
+KNOWN_CHUNK_SIZES_MB = (5, 8, 16, 32, 64)   # chunk sizes the files on Source may have been uploaded
+                                            # with, by this script or another program (5 and 8 are
+                                            # common defaults). See same_contents().
 # ---------------------------------------------------------------------------
 
 
-def sha256_of(path: Path, block_size: int = 8 * 1024 * 1024) -> str:
-    """Return the hex SHA-256 digest of a file, read in 8 MB blocks."""
-    h = hashlib.sha256()
+def checksums_of(path: Path, chunk_size_mb: int) -> tuple[str, str]:
+    """Return a file's hex SHA-256 digest, and the ETag S3 gives it if it is uploaded in chunks of this size.
+
+    The ETag of a file uploaded in one piece, because it is smaller than a
+    chunk, is its MD5. That of a file uploaded in chunks is the MD5 of the
+    chunks' MD5s, then a hyphen and the number of chunks.
+    """
+    chunk_size = chunk_size_mb * 1024 * 1024
+    sha256 = hashlib.sha256()
+    md5s = []
     with path.open("rb") as f:
-        while chunk := f.read(block_size):
-            h.update(chunk)
-    return h.hexdigest()
+        while chunk := f.read(chunk_size):
+            sha256.update(chunk)
+            md5s.append(hashlib.md5(chunk))
+    if path.stat().st_size < chunk_size:
+        etag = (md5s[0] if md5s else hashlib.md5()).hexdigest()
+    else:
+        etag = f"{hashlib.md5(b''.join(m.digest() for m in md5s)).hexdigest()}-{len(md5s)}"
+    return sha256.hexdigest(), etag
+
+
+def same_contents(path: Path, etag: str, remote: str) -> bool:
+    """Whether the file on Source with the ETag *remote* has the same contents as the local file.
+
+    *etag* is the local file's, for CHUNK_SIZE_MB. If the file on Source was
+    uploaded in chunks of another size, its ETag differs even when the
+    contents don't, so try the known sizes that give its number of chunks.
+    A file uploaded in some other way counts as different, and is uploaded
+    again.
+    """
+    if etag == remote:
+        return True
+    n_chunks = int(remote.partition("-")[2] or 0)
+    size_mb = path.stat().st_size / (1024 * 1024)
+    return any(checksums_of(path, chunk_size_mb)[1] == remote
+               for chunk_size_mb in KNOWN_CHUNK_SIZES_MB if math.ceil(size_mb / chunk_size_mb) == n_chunks)
 
 
 def ensure_source_coop_on_path():
@@ -83,10 +128,10 @@ def ensure_source_coop_on_path():
     )
 
 
-def remote_size(s3, key: str):
-    """Size in bytes of the object on Source, or None if it isn't there."""
+def remote_etag(s3, key: str) -> str | None:
+    """ETag of the object on Source, or None if it isn't there."""
     try:
-        return s3.head_object(Bucket=ACCOUNT_ID, Key=key)["ContentLength"]
+        return s3.head_object(Bucket=ACCOUNT_ID, Key=key)["ETag"].strip('"')
     except ClientError as e:
         if e.response["Error"]["Code"] in ("404", "NoSuchKey", "NotFound"):
             return None
@@ -103,9 +148,11 @@ def main():
     total_gb = sum(p.stat().st_size for p in files) / 1e9
     print(f"Found {len(files)} files, {total_gb:.1f} GB total")
 
-    # A dry run never talks to Source, so it needs no credentials.
-    s3 = None
-    if not DRY_RUN:
+    if DRY_RUN:
+        # Anyone may read the public files, so this needs no credentials
+        s3 = boto3.client("s3", endpoint_url=ENDPOINT_URL, region_name="us-east-1",
+                          config=Config(signature_version=UNSIGNED))
+    else:
         ensure_source_coop_on_path()
         session = boto3.Session(profile_name=AWS_PROFILE)
         s3 = session.client("s3", endpoint_url=ENDPOINT_URL)
@@ -116,28 +163,38 @@ def main():
     )
 
     registry_lines = []
+    counts = {"already uploaded": 0, "new": 0, "changed": 0}
     for i, path in enumerate(files, start=1):
         rel = path.relative_to(LOCAL_DIR).as_posix()
         key = f"{PRODUCT_ID}/{rel}"
         size = path.stat().st_size
 
-        digest = sha256_of(path)
+        digest, etag = checksums_of(path, CHUNK_SIZE_MB)
         registry_lines.append(f"{rel} sha256:{digest}")
 
-        prefix = f"[{i}/{len(files)}] {rel} ({size / 1e6:,.0f} MB)"
-        if DRY_RUN:
-            print(f"{prefix}  (dry run)")
-            continue
+        remote = remote_etag(s3, key)
+        if remote is None:
+            status = "new"
+        else:
+            status = "already uploaded" if same_contents(path, etag, remote) else "changed"
+        counts[status] += 1
 
-        if remote_size(s3, key) == size:
+        prefix = f"[{i}/{len(files)}] {rel} ({size / 1e6:,.0f} MB)"
+        if status == "already uploaded":
             print(f"{prefix}  already uploaded, skipping")
             continue
+        if DRY_RUN:
+            print(f"{prefix}  {status}, would upload (dry run)")
+            continue
 
-        print(f"{prefix}  uploading...", flush=True)
+        print(f"{prefix}  {status}, uploading...", flush=True)
         s3.upload_file(str(path), ACCOUNT_ID, key, Config=config)
+        if remote_etag(s3, key) != etag:
+            print(f"    WARNING: the ETag of {rel} on Source is not the expected one. Check the uploaded file.")
 
+    print("\n" + ", ".join(f"{n} {status}" for status, n in counts.items()))
     REGISTRY_FILE.write_text("\n".join(registry_lines) + "\n")
-    print(f"\nWrote {REGISTRY_FILE.resolve()}")
+    print(f"Wrote {REGISTRY_FILE.resolve()}")
     print(f"Public base URL: {ENDPOINT_URL}/{ACCOUNT_ID}/{PRODUCT_ID}/")
 
 

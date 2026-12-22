@@ -6,7 +6,9 @@ import numpy as np
 from pyproj import Transformer, CRS
 import shapely
 from shapely import STRtree
-from shapely.geometry import MultiPolygon, Polygon
+from shapely.affinity import translate
+from shapely.geometry import MultiLineString, MultiPoint, MultiPolygon, Polygon, box
+from shapely.geometry.base import BaseGeometry
 import geopandas as gpd
 
 from delineator.constants import KM_PER_DEGREE, PARQUET_OUTPUT_FORMATS, ROUNDING_DECIMALS
@@ -199,6 +201,30 @@ def _get_polygon_area(poly: Polygon | MultiPolygon) -> float:
 
     # Get the area in m -> km²
     return projected_poly.area / 1e6
+
+
+def _cut_at_180(geometry: BaseGeometry) -> BaseGeometry:
+    """
+    Cut a geometry that runs past longitude 180 or -180 there, and move the part beyond to the other side.
+
+    A watershed that crosses the 180° meridian is one piece, with longitudes
+    such as -182 (see spatial._from_data_longitudes). KML allows only -180 to
+    180, and GDAL's KML driver changes -182 to 178 one vertex at a time, which
+    stretches the shape around the globe.
+    """
+    min_lng, _, max_lng, _ = geometry.bounds
+    if geometry.is_empty or (min_lng >= -180 and max_lng <= 180):
+        return geometry
+    dimension = shapely.get_dimensions(geometry)
+    pieces = []
+    for shift in (-360, 0, 360):
+        inside = geometry.intersection(box(-180 - shift, -90, 180 - shift, 90))
+        # Where the geometry only touches the meridian, leave out the line or point they share
+        pieces += [translate(part, shift) for part in shapely.get_parts(shapely.get_parts(inside))
+                   if not part.is_empty and shapely.get_dimensions(part) == dimension]
+    if len(pieces) == 1:
+        return pieces[0]
+    return (MultiPoint, MultiLineString, MultiPolygon)[dimension](pieces)
 
 
 def _delete_layer_file(path: Path) -> None:
@@ -420,6 +446,10 @@ def write_outputs(watershed_gdf: gpd.GeoDataFrame | None = None,
         return [output_path]
 
     driver = drivers.get(output_format)
+
+    if output_format == "kml":
+        for layer_name, gdf in layers.items():
+            layers[layer_name] = gdf.set_geometry([_cut_at_180(g) for g in gdf.geometry], crs=gdf.crs)
 
     # All other formats (SHP, GeoJSON, KML)
     for layer_name, output_path in paths.items():

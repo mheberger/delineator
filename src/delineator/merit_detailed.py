@@ -4,6 +4,7 @@ but only inside of a *single* unit catchment.
 """
 import os
 import logging
+import math
 from collections.abc import Callable
 import numpy as np
 import rasterio
@@ -14,7 +15,7 @@ from rasterio.windows import Window
 from shapely.geometry import LineString, MultiLineString, Point, Polygon, MultiPolygon, shape
 from shapely import wkb
 
-from delineator.constants import DIRMAP, EARTH_RADIUS_KM, MERIT_REACH_THRESHOLD_KM2, FDIR_NODATA
+from delineator.constants import DIRMAP, EARTH_RADIUS_KM, KM_PER_DEGREE, MERIT_REACH_THRESHOLD_KM2, FDIR_NODATA
 from delineator.data import _find_data_file
 from delineator.settings import DelineatorConfig
 from delineator.spatial import _search_box_degrees
@@ -30,6 +31,17 @@ _D8_STEPS = dict(zip(DIRMAP, ((-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1),
 # _trace_flow_path reads the rasters in windows reaching this many pixels past
 # the current cell on each side: about nine of the 256 x 256 tiles.
 _WALK_MARGIN_PX = 256
+
+
+class _NoRasterData(Exception):
+    """
+    The rasters have no data where a split or a flow path needs them.
+
+    Megabasin 35 (easternmost Russia) continues past the 180° meridian and
+    south of 50° N, where its rasters end, and they are blank over a few of its
+    islands. There, delineate() and trace_downstream() do without the rasters,
+    as with high_res=False. The message is a full sentence for their warning.
+    """
 
 
 def _cell_centers_and_distances(rows: np.ndarray, cols: np.ndarray, affine, lat: float,
@@ -275,6 +287,11 @@ def _split_catchment(basin: int, lat: float, lng: float, catchment_poly: Polygon
         upstream unit catchment drains to it; see _is_on_mainstem. None if
         the raster delineation failed.
 
+    Raises
+    ------
+    _NoRasterData
+        If the rasters don't cover the outlet, or the unit catchment continues
+        past their edge and part of what drains to the outlet may be there.
     """
 
     # Get a bounding box for the unit catchment
@@ -311,6 +328,17 @@ def _split_catchment(basin: int, lat: float, lng: float, catchment_poly: Polygon
     with rasterio.open(fdir_path) as src:
         T = src.transform
         src_height, src_width = src.height, src.width
+
+    # Does the unit catchment continue past an edge of the rasters? Half a
+    # pixel allows for rounding in the polygon's coordinates.
+    west, east = T.c, T.c + src_width * T.a
+    north, south = T.f, T.f + src_height * T.e
+    cut_west, cut_east = bounds[0] < west - T.a / 2, bounds[2] > east + T.a / 2
+    cut_north, cut_south = bounds[3] > north - T.e / 2, bounds[1] < south + T.e / 2
+    is_cut = cut_west or cut_east or cut_north or cut_south
+    beyond_edge = _NoRasterData(f"The rasters for megabasin {basin} end inside the outlet's unit catchment.")
+    if is_cut and not (west < lng < east and south < lat < north):
+        raise _NoRasterData(f"The rasters for megabasin {basin} don't cover the outlet.")
 
     # Fractional pixel indices of the polygon bounds. T.e is negative for
     # north-up rasters, so ymax (north) maps to the smallest row index.
@@ -372,6 +400,10 @@ def _split_catchment(basin: int, lat: float, lng: float, catchment_poly: Polygon
     # MASK the accumulation raster to the unit catchment POLYGON.
     # I found that this step is essential for good pour point snapping
     acc[mymask == 0] = 0
+
+    # Each cell counts itself, so where there is data, it is at least 1
+    if not acc.any():
+        raise _NoRasterData(f"The rasters for megabasin {basin} are blank in the outlet's unit catchment.")
 
     # Pour point snapping
     def snap_outlet() -> tuple[float | None, float | None]:
@@ -458,6 +490,18 @@ def _split_catchment(basin: int, lat: float, lng: float, catchment_poly: Polygon
     # snap='center' is consistent with TauDEM's behavior.
     if config.snapping:
         lat_snap, lng_snap = snap_outlet()
+        if is_cut:
+            # Is a stream past the edge nearer than the one found?
+            km_per_deg_lng = KM_PER_DEGREE * math.cos(math.radians(lat))
+            km_to_edge = min(km for km, cut in (
+                ((lng - west) * km_per_deg_lng, cut_west), ((east - lng) * km_per_deg_lng, cut_east),
+                ((north - lat) * KM_PER_DEGREE, cut_north), ((lat - south) * KM_PER_DEGREE, cut_south)) if cut)
+            if lat_snap is None or no_reach:
+                searched_km = config.search_dist
+            else:
+                searched_km = math.hypot((lng_snap - lng) * km_per_deg_lng, (lat_snap - lat) * KM_PER_DEGREE)
+            if searched_km > km_to_edge:
+                raise beyond_edge
         if lat_snap is None:
             return None, None, None, None
     else:
@@ -492,12 +536,20 @@ def _split_catchment(basin: int, lat: float, lng: float, catchment_poly: Polygon
         catch = grid.catchment(fdir=fdir, x=lng_snap, y=lat_snap, dirmap=DIRMAP,
                                xytype='coordinate', recursionlimit=15000, snap='center')
         split_cells = int(np.count_nonzero(catch))
+        # Whatever flows in from past an edge of the rasters crosses the cells
+        # along it. pysheds always leaves the outermost cells of its grid out
+        # of a catchment, so look at the ones beside them too.
+        inflow_unknown = ((cut_west and catch[:, :2].any()) or (cut_east and catch[:, -2:].any())
+                          or (cut_north and catch[:2, :].any()) or (cut_south and catch[-2:, :].any()))
         # Clip the bounding box to the catchment
         grid.clip_to(catch)
         clipped_catch = grid.view(catch, dtype=np.uint8)
     except Exception as e:
         logger.error(f"ERROR: something went wrong during pysheds grid.catchment(). Error: {e}")
         return None, lat_snap, lng_snap, None
+
+    if inflow_unknown:
+        raise beyond_edge
 
     # Does the flow from the upstream unit catchments reach this outlet? A
     # unit catchment with no river reach has none to be on.
@@ -599,11 +651,12 @@ def _trace_flow_path(basin: int, lat: float, lng: float, config: DelineatorConfi
         The starting point, in decimal degrees.
     config : DelineatorConfig
         Used to locate the rasters, and for ``search_dist``.
-    catchment_reach : callable
+    catchment_reach : core._CatchmentReaches
         ``catchment_reach(x, y)`` returns the river reach of the unit
         catchment that contains the point (x, y), or None if that catchment
         has no reach (a coastal or sink catchment) or no catchment contains
         the point. It is called with the center of every cell on the path.
+        ``catchment_reach.comid`` is then the catchment, or None.
 
     Returns
     -------
@@ -625,6 +678,12 @@ def _trace_flow_path(basin: int, lat: float, lng: float, config: DelineatorConfi
 
     Returns None if a raster is unavailable, if no land cell is within
     ``config.search_dist`` km of the point, or if the flow directions loop.
+
+    Raises
+    ------
+    _NoRasterData
+        If the rasters don't cover the point, or the flow leaves them where
+        the land goes on.
     """
     fdir_path = _find_data_file(f"flowdir{basin}.tif", config)
     accum_path = _find_data_file(f"accum{basin}.tif", config)
@@ -648,8 +707,7 @@ def _trace_flow_path(basin: int, lat: float, lng: float, config: DelineatorConfi
 
         row, col = cell_of(lat, lng)
         if not (0 <= row < n_rows and 0 <= col < n_cols):
-            logger.warning(f"The point {lat}, {lng} is outside the rasters for megabasin {basin}.")
-            return None
+            raise _NoRasterData(f"The rasters for megabasin {basin} don't cover the point.")
 
         # The first window must reach search_dist km from the point, in case
         # the point is offshore and we look for the nearest land cell.
@@ -689,6 +747,10 @@ def _trace_flow_path(basin: int, lat: float, lng: float, config: DelineatorConfi
                 return None
             visited.add((row, col))
 
+            if len(visited) == 1 and win.acc[r, c] == 0:
+                # Each cell counts itself, so where there is data, it is at least 1
+                raise _NoRasterData(f"The rasters for megabasin {basin} are blank at the point.")
+
             x = T.c + (col + 0.5) * T.a
             y = T.f + (row + 0.5) * T.e
             coords.append((x, y))
@@ -710,4 +772,7 @@ def _trace_flow_path(basin: int, lat: float, lng: float, config: DelineatorConfi
 
             row, col = row + step[0], col + step[1]
             if not (0 <= row < n_rows and 0 <= col < n_cols):
+                catchment_reach(T.c + (col + 0.5) * T.a, T.f + (row + 0.5) * T.e)
+                if catchment_reach.comid is not None:
+                    raise _NoRasterData(f"The flow path leaves the rasters for megabasin {basin} on land.")
                 return coords, uparea_km2, False

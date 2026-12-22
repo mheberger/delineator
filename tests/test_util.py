@@ -9,7 +9,7 @@ from pathlib import Path
 import geopandas as gpd
 import pytest
 from pyproj import Geod
-from shapely.geometry import LineString, MultiPolygon, Point, Polygon
+from shapely.geometry import LineString, MultiLineString, MultiPolygon, Point, Polygon, box
 
 from delineator.constants import KM_PER_DEGREE
 from delineator.settings import DelineatorConfig
@@ -881,6 +881,33 @@ def test_write_outputs_keeps_the_files_it_has_no_reason_to_replace(tmp_path):
 
     write_outputs(watershed_gdf, config=config, id="x")
     assert names() == ["flowpath_x.geojson", "watershed_x.geojson", "watershed_x_2.geojson"]
+
+
+def test_write_outputs_kml_cuts_shapes_at_180(tmp_path):
+    """
+    A watershed or river that runs past -180 or 180 is cut there in a KML file, with each part on its own side.
+
+    KML longitudes must be between -180 and 180. GDAL wraps the vertices past
+    that one by one, which stretched the shape around the globe. The other
+    formats keep it in one piece.
+    """
+    watershed_gdf = gpd.GeoDataFrame({"area_km2": [1.0]}, geometry=[box(-182, 66, -179, 67)], crs="EPSG:4326")
+    rivers_gdf = gpd.GeoDataFrame({"comid": [1, 2]}, crs="EPSG:4326", geometry=[
+        LineString([(178, 66.5), (181, 66.5)]), LineString([(178, 66.2), (179, 66.2)])])
+
+    for output_format in ("kml", "geojson"):
+        config = DelineatorConfig(output_dir=tmp_path, output_format=output_format)
+        paths = write_outputs(watershed_gdf, rivers_gdf, config=config)
+        watershed, rivers = (gpd.read_file(path) for path in paths)
+        if output_format == "geojson":
+            assert watershed.geometry.iloc[0].bounds == (-182, 66, -179, 67)
+            continue
+        assert watershed.geometry.iloc[0].equals(MultiPolygon([box(178, 66, 180, 67), box(-180, 66, -179, 67)]))
+        assert rivers.geometry.iloc[0].equals(MultiLineString([[(178, 66.5), (180, 66.5)], [(-180, 66.5), (-179, 66.5)]]))
+        assert rivers.geometry.iloc[1].equals(rivers_gdf.geometry.iloc[1])
+
+    # The caller's data is untouched
+    assert watershed_gdf.geometry.iloc[0].bounds == (-182, 66, -179, 67)
 
 
 def test_earth_radius():

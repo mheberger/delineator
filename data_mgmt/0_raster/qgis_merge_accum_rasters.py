@@ -1,6 +1,9 @@
 """
 Merge MERIT-Hydro flow direction rasters into larger files covering
-megabasins, or Level2 basins. 
+megabasins, or Level2 basins.
+
+MEANT to be run in QGIS Python Console
+
 """
 
 import csv

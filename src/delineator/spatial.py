@@ -12,9 +12,43 @@ import numbers
 import sqlite3
 import warnings
 import geopandas as gpd
+import numpy as np
+import shapely
 from shapely.geometry import Point
 
-from delineator.constants import KM_PER_DEGREE
+from delineator.constants import KM_PER_DEGREE, MEGABASINS_PAST_180
+
+
+def _data_longitude(lng: float, megabasin: int) -> float:
+    """
+    Convert a longitude between -180 and 180 to the one the megabasin's data files use.
+
+    They are the same, except east of 180° in a megabasin that continues past
+    it (constants.MEGABASINS_PAST_180): -175 is stored as 185.
+    """
+    return lng + 360 if megabasin in MEGABASINS_PAST_180 and lng < 0 else lng
+
+
+def _from_data_longitudes(gdf: gpd.GeoDataFrame | None) -> gpd.GeoDataFrame | None:
+    """
+    Move results from data longitudes past 180° back to the usual ones, 360° west.
+
+    For the results of a point that _data_longitude moved. The whole geometry
+    moves together, so a watershed that crosses the meridian stays in one
+    piece, and runs on a little past -180. Changes *gdf* in place, and
+    returns it.
+    """
+    if gdf is None:
+        return None
+
+    def west(coords: np.ndarray) -> np.ndarray:
+        # Rounding takes off the last-digit noise of adding and subtracting 360
+        return np.column_stack([np.round(coords[:, 0] - 360, 12), coords[:, 1]])
+
+    gdf.geometry = shapely.transform(gdf.geometry.array, west)
+    if "outlet_lng" in gdf:
+        gdf["outlet_lng"] = (gdf["outlet_lng"] - 360).round(4)
+    return gdf
 
 
 def _search_box_degrees(point: Point, search_dist_km: float) -> tuple[float, float]:
