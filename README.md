@@ -672,10 +672,17 @@ a note in the [changelog](CHANGELOG.md). Pin `delineator` to a minor version
 
 The `delineator` package comes bundled with data for Iceland. Beyond this, 
 you will need data files for other regions. 
-The globe is divided into 60 **megabasins** (integer IDs 11–86; data for 
+The globe is divided into 61 **megabasins** (integer IDs 11–86; data for 
 Greenland, megabasin 91, has been omitted from this package):
 
 ![Megabasins map](docs/megabasins.jpg)
+
+Hawaii, megabasin 58, is not on the map. MERIT-Basins has no data for it, so its
+unit catchments and rivers were made for `delineator` from MERIT Hydro, in the
+same way. Most streams in Hawaii drain less than 25 km², the default stream
+threshold, so for a small stream, set a lower one, such as 
+`stream_threshold_km2=2`. Otherwise the outlet snaps to a larger stream nearby, or
+isn't found.
 
 Each megabasin requires four data files (vector catchments, vector rivers, 
 flow-direction raster, accumulation raster). These download automatically 
@@ -766,9 +773,9 @@ iterative review.
 
 ### Areas with no data
 
-MERIT-Hydro does not cover Antarctica nor certain islands 
-(e.g., Hawaii, the Azores). Delineation will fail silently for outlet points in 
-these areas.
+There are no data for Greenland, Antarctica, and certain islands (e.g., the 
+Azores, Samoa, Tahiti). For outlet points in these areas, `delineate()` logs a
+warning and returns `None`.
 
 
 ## Interactive local web app

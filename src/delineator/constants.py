@@ -47,12 +47,13 @@ FDIR_NODATA = 247
 # many decimal places shall we use?
 ROUNDING_DECIMALS = 6
 
-# There are 61 megabasins, but we are not including Greenland, so there should be 60 here
+# MERIT-Basins has 61 megabasins. We leave out Greenland (91) and add Hawaii (58), which MERIT-Basins
+# does not have (see data_mgmt/2_catchments/build_megabasin.py), so there should be 61 here
 VALID_MEGABASINS = [11, 12, 13, 14, 15, 16, 17, 18, 21, 22, 23, 24, 25, 26, 27, 28, 29, 31, 32, 33, 34, 35, 36, 41, 42,
-                    43, 44, 45, 46, 47, 48, 49, 51, 52, 53, 54, 55, 56, 57, 61, 62, 63, 64, 65, 66, 67, 71, 72, 73, 74,
-                    75, 76, 77, 78, 81, 82, 83, 84, 85, 86]
+                    43, 44, 45, 46, 47, 48, 49, 51, 52, 53, 54, 55, 56, 57, 58, 61, 62, 63, 64, 65, 66, 67, 71, 72, 73,
+                    74, 75, 76, 77, 78, 81, 82, 83, 84, 85, 86]
 
-assert len(VALID_MEGABASINS) == 60
+assert len(VALID_MEGABASINS) == 61
 
 # Location of the megabasins spatialite file (sqlite equivalent of a geopackage or shapefile)
 MEGABASINS_DB_FILE = files('delineator').joinpath('data', 'megabasins.db')
@@ -105,6 +106,7 @@ HASHES = {
     "accum55.tif": "6643702ec3ac52bd81c6411d55e41b11c92f24b1827389b44481e23cbbbf3603",
     "accum56.tif": "4fd1f5c9c3c6c71ef433cb5dbd9648a790695a177eee75f25ba609dfc5728171",
     "accum57.tif": "2d2cbedf1fb3fc04a049e4efffacc393db99759189b321f248e85eb4ce8f554f",
+    "accum58.tif": "5b51019f1bd35bed1a92dba41f5c503431d35ebbcdf2daccbf2b812341189866",
     "accum61.tif": "e29b6ce4d41026af2b39386d4270ad02d56094d3f0ddbf511b130a48abe91ce1",
     "accum62.tif": "62640368ef36526a984504daa8cdc75d059fe7673c80714f11bc48cb4d8d957e",
     "accum63.tif": "1d5cadd0e12fe6b48f1c99c3ecce7196432ddc8dad9e114ce9bbefa0c5666e38",
@@ -165,6 +167,7 @@ HASHES = {
     "flowdir55.tif": "25f1ec4dac0ff116cd11a19706b879d28a54245912d017f2ff54010d40fc6934",
     "flowdir56.tif": "81c766892a427ef03208fbd15eb78bcb8c1f630db506be89872eaa236a30c54e",
     "flowdir57.tif": "0d55f314a7462f7d14dc75fa5b7ae5ccf7f12ee20957e044da6f1aa16b6f3580",
+    "flowdir58.tif": "7d50a35c191f9bcf178d50bf8175318c0b770480a49592fe76440e6878bee8ae",
     "flowdir61.tif": "1a07ca3edbd36b84b6443694e6a8135871b43ed1dd55f7faa1e8f4bd1be712a2",
     "flowdir62.tif": "ffdf2f328b6121925a60cae190db9ed1c5c27a78c6f9dd42dea371e45803fde4",
     "flowdir63.tif": "46632ee93c1dfea4fcb683879c6bd427c2c39b9f0deac40683df76852ebc3f09",
@@ -225,6 +228,7 @@ HASHES = {
     "basins55.db": "c7284a8daa37d3647a4ad8e6d57408b66e557e113a8d309e45a4f11ee4a7e90a",
     "basins56.db": "6c15aa59f19b1128939abce2916a4c07495804edb94268bcba04d2fa148777f9",
     "basins57.db": "5bf403be331821b9ab06d7e0bfb605e4a4bdb9b451b293e29c9d97f4ecf15b74",
+    "basins58.db": "ea5f2f2bbfab4341c38a2066111e22538fd0193f3085314ecd377f70cadb5437",
     "basins61.db": "b69bca0da2642a04398f6b8408deb55c34cede74efeaedb927aefe1f85a1e1db",
     "basins62.db": "d9c83e2778d54031589a5b3f4337b870034685a1ae4bda91b4ec4261620456fd",
     "basins63.db": "f0bd08a5aaa997c0c14885cf3e9a456ee4878d2861891f7ccfc78f1b6e8aa599",
@@ -285,6 +289,7 @@ HASHES = {
     "rivers55.db": "47cd57b18766158c1c4697de92c02551a08686152b56a4f830347bf37f0ce11d",
     "rivers56.db": "eefee16bdc888a28fbeae5014447d7a3890dcaedf4b677c634c1192354fc3ba9",
     "rivers57.db": "d149e92d479308ae7950cb0026a7a525b1cdc45e0df66d38c2aea3d4b41532e6",
+    "rivers58.db": "ce905c7bfc0c42b87ee4d25901707e0f371229fa8c0f83e4b5876c047d98145a",
     "rivers61.db": "27d548b954de69695849a196a1af9402823b9ebb9af985d98bb0793903f42880",
     "rivers62.db": "87a83c98e1923fdb7678ba602bc45e0da025342694ba51844c01a60427b5686b",
     "rivers63.db": "cd53cd19e3c2c918283f4b722816281044ec2f236ba819c66a6030d3e4c0e670",

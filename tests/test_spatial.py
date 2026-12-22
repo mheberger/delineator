@@ -85,7 +85,7 @@ def _megabasin_rows():
 
 def test_megabasins_match_valid_list():
     """
-    The basin IDs in megabasins.db are exactly constants.VALID_MEGABASINS (60 of them).
+    The basin IDs in megabasins.db are exactly constants.VALID_MEGABASINS (61 of them).
 
     Catches a megabasin added to or dropped from the database or the list
     without the other being updated. This test passed even on the broken

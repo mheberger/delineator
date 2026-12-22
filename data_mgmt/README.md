@@ -118,3 +118,30 @@ problems with the download and they have not been tampered with.
 This was just to get a sense of the data and how the different aggregation 
 levels look. Ultimately, not very satisfying; I preferred to make a map in 
 QGIS, where I could adjust the lines, colors, etc.
+
+## Megabasins that MERIT-Basins doesn't have
+
+MERIT-Basins leaves out Hawaii and other islands, such as the Azores, Samoa and
+Tahiti, although MERIT Hydro covers them. `2_catchments/build_megabasin.py`
+derives the reaches and unit catchments from the MERIT Hydro rasters instead, with
+MERIT-Basins' conventions, and writes the same databases as steps 4 to 7. Run on
+Iceland, it finds all 1,973 reaches of MERIT-Basins, with the same outlets. Where the
+two differ, it is by a few cells at the headwaters, and by 14 extra reaches that
+drain barely more than 25 km².
+
+Hawaii is megabasin 58 (December 2026): 264 reaches and 1,339 coastal catchments. It
+covers the main islands, and Nihoa and Necker, but not the atolls farther
+northwest. To build it, with its tiles listed in `0_raster/basins_tiles.csv`:
+
+```powershell
+.venv\Scripts\python.exe data_mgmt\0_raster\merge_rasters.py accum C:\path\to\accum_tiles C:\path\to\merged --basin 58
+.venv\Scripts\python.exe data_mgmt\0_raster\merge_rasters.py flowdir C:\path\to\fdir_tiles C:\path\to\merged --basin 58
+.venv\Scripts\python.exe data_mgmt\2_catchments\build_megabasin.py 58 C:\path\to\merged C:\path\to\new --spatialite-dir "C:\Program Files\QGIS 3.44.12\bin"
+.venv\Scripts\python.exe data_mgmt\0_raster\mask_rasters.py C:\path\to\merged C:\path\to\new --basins-dir C:\path\to\new --megabasins C:\path\to\new\megabasins.db --basin 58
+```
+
+The last folder then holds the four data files, a copy of `megabasins.db` with the
+new outline, and `megabasin58_review.gpkg` to look at in QGIS. To put a new megabasin
+into the package, as was done for Hawaii, copy that `megabasins.db` over the bundled one,
+add the ID to `constants.VALID_MEGABASINS` and the four files to `constants.HASHES`, and
+upload the files.

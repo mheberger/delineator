@@ -5,8 +5,8 @@ This folder contains geodata files needed by the software.
 The file `megabasins.db` is a SQLite database containing geodata for the global
 megabasins associated with the hydrography datasets MERIT-Hydro and MERIT-Basins.
 When you run `delineator`, one of the first things it does is to determine in which
-of the 60 megabasins the user's requested watershed outlet (lat, lng) is located.
-It uses the spatialite format and contains 60 vector MultiPolygons. One can 
+of the 61 megabasins the user's requested watershed outlet (lat, lng) is located.
+It uses the spatialite format and contains 61 vector MultiPolygons. One can 
 easily view the data in QGIS or other GIS software.
 
 The four other data files are bundled data for Iceland that let you start using `delineator` as soon as it

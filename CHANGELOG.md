@@ -19,6 +19,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `FileNotFoundError` for missing data files. The split home catchment plus
   the unit catchments upstream of it make the watershed `delineate()`
   returns, to within 0.01 km² on the test outlet's 493 km².
+- Hawaii, as megabasin 58. MERIT-Basins has no data for it, but MERIT Hydro
+  does, so its 264 river reaches and 1,603 unit catchments were derived from
+  MERIT Hydro's flow directions, with the conventions of MERIT-Basins. The same
+  method finds all 1,973 of MERIT-Basins' reaches in Iceland. Hawaii's four data
+  files (25 MB) download on first use, as for other regions. Most of its
+  streams drain less than 25 km², so for those, set a lower
+  `stream_threshold_km2`.
 
 ### Fixed
 

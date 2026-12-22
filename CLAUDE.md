@@ -72,7 +72,7 @@ deleted if they aren't written again. `flowpath_<id>` is from another run, so it
 
 ## Data model — critical to understand before changing anything
 
-The globe is split into **60 megabasins** (integer IDs 11–86; Greenland/91 excluded),
+The globe is split into **61 megabasins** (integer IDs 11–86; Greenland/91 excluded),
 listed in `constants.VALID_MEGABASINS`. Each megabasin needs four data files:
 `basins{NN}.db`, `rivers{NN}.db` (SQLite/SpatiaLite vector), and `flowdir{NN}.tif`,
 `accum{NN}.tif` (rasters).
@@ -149,7 +149,7 @@ listed in `constants.VALID_MEGABASINS`. Each megabasin needs four data files:
   results back, whole: a watershed that crosses 180° is never split, and runs past ±180
   (except in KML files, where `util._cut_at_180` cuts it).
   `building_blocks` geometries keep the data's longitudes, so that pieces fit together.
-- **Since v5, the rasters cover every unit catchment** in all 60 megabasins (checked for
+- **Since v5, the rasters cover every unit catchment** in all of MERIT-Basins' megabasins (checked for
   each of the 1,502 pairs of a megabasin and a 5° tile that its catchments reach into).
   In v4, `basins_tiles.csv` had left out 32 tiles in 12 megabasins, nearly all small
   islands, and megabasin 35's rasters ended at 180° and 50° N. Only those 13 megabasins'
@@ -160,6 +160,13 @@ listed in `constants.VALID_MEGABASINS`. Each megabasin needs four data files:
   outlet, are blank there, or if some of what drains to it may be past their edge, and
   `core` falls back to low-res with a warning. pysheds leaves the outermost row and column
   of its grid out of every catchment, so the edge check looks at two.
+- **Megabasin 58, Hawaii, isn't from MERIT-Basins**, which has no data there. Since v5,
+  `data_mgmt/2_catchments/build_megabasin.py` derives its reaches and unit catchments from
+  the MERIT Hydro rasters, with MERIT-Basins' conventions (checked on Iceland). Its coastal
+  catchments differ on purpose: each coastal basin of 1 km² or more is one of its own,
+  because a coastal outlet snaps to the cell that drains the most in its polygon. Hawaii
+  has no inland sinks, which the script doesn't handle. Other islands that MERIT Hydro
+  covers and MERIT-Basins lacks (the Azores, Samoa, Tahiti...) could be added the same way.
 - v5 also corrects the areas in megabasin 35 (`area_km2` in `basins35.db`, `uparea` in
   `rivers35.db`) for what crosses or lies downstream of 180°. The two files belong
   together: high-res mode subtracts one from the other. See `data_mgmt/README.md`, step 5.

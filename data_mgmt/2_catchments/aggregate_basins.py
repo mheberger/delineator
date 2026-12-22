@@ -571,19 +571,32 @@ def dissolve(
 # ---------------------------------------------------------------------------
 
 def main():
+    basins_gdf, rivers_gdf = get_geodata()
+    build_basins_db(DB_PATH, basins_gdf, rivers_gdf)
+
+
+def build_basins_db(
+    db_path: str,
+    basins_gdf: gpd.GeoDataFrame,
+    rivers_gdf: Optional[gpd.GeoDataFrame],
+) -> None:
+    """
+    Write the unit catchments and their aggregation levels to a new database.
+
+    The GeoDataFrames are as returned by get_geodata(). Also called by
+    build_megabasin.py, for megabasins that MERIT-Basins doesn't have.
+    """
     # Area thresholds (km²) for each aggregation level.
     # Add or remove entries to change the number of levels (up to 4).
     THRESHOLDS = [1e3, 1e4, 1e5, 1e6]   # -> L1 through L4
 
-    basins_gdf, rivers_gdf = get_geodata()
-
     n_levels = len(THRESHOLDS)
 
     # Create all tables up front
-    init_db(DB_PATH, n_levels=n_levels)
+    init_db(db_path, n_levels=n_levels)
 
     # Write base unit catchments to unit catchments table `l0_basins`
-    write_basin_table(DB_PATH, basins_gdf, "l0_basins")
+    write_basin_table(db_path, basins_gdf, "l0_basins")
 
     # hierarchy[l0_id][level_name] = parent_id (or None if no valid parent)
     # Keyed on base unit comids; a new entry is added each iteration.
@@ -634,16 +647,16 @@ def main():
 
         # Write this level's pre-dissolved polygons to its own table
         write_basin_table(
-            DB_PATH, agg_gdf, table_name, member_count_col="merge_count"
+            db_path, agg_gdf, table_name, member_count_col="merge_count"
         )
 
         # Advance to the next level
         basins_gdf = agg_gdf
 
     # Write the full hierarchy and expected_counts derived from it
-    write_hierarchy_and_counts(DB_PATH, hierarchy, level_num)
+    write_hierarchy_and_counts(db_path, hierarchy, level_num)
 
-    print(f"\nDone. SpatiaLite database written to: {DB_PATH}")
+    print(f"\nDone. SpatiaLite database written to: {db_path}")
 
 
 # *** GLOBAL PARAMETERS ***
