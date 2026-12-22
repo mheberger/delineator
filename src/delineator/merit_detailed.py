@@ -240,6 +240,52 @@ def _is_on_mainstem(outlet_accum: float, split_cells: int, cell_area_km2: float,
     return bool(outlet_accum * cell_area_km2 >= MERIT_REACH_THRESHOLD_KM2)
 
 
+def _drainage_inside(fdir: np.ndarray, acc: np.ndarray) -> np.ndarray:
+    """
+    Flow accumulation counting only the cells inside the unit catchment: for
+    each cell, how many of them drain to it, itself included.
+
+    The accumulation raster counts every cell upstream, wherever it is. In a
+    unit catchment that nothing drains into, the two are the same, except
+    where its polygon overlaps a neighbor's. Some coastal unit catchments
+    overlap the mouth of the river next to them by a cell or two: the raster
+    gives those cells the whole river's drainage, nearly all of it outside
+    the polygon, so a split there is only a cell or two.
+
+    The flow that enters from outside is what a cell drains beyond itself and
+    its upstream neighbors inside the catchment. It is subtracted from that
+    cell and from every cell downstream.
+
+    Parameters
+    ----------
+    fdir, acc : array-like
+        Flow directions and accumulation (upstream pixel count), both 0
+        outside the unit catchment.
+    """
+    # A border of zeros, so every cell has eight neighbors
+    fdir = np.pad(np.asarray(fdir).astype(np.int64), 1)
+    acc = np.pad(np.asarray(acc).astype(np.int64), 1)
+
+    from_neighbors = np.zeros_like(acc)
+    for code, (row_step, col_step) in _D8_STEPS.items():
+        rows, cols = np.nonzero(fdir == code)
+        from_neighbors[rows + row_step, cols + col_step] += acc[rows, cols]
+    entering = np.where(acc > 0, acc - 1 - from_neighbors, 0)
+
+    drainage = acc.copy()
+    for row, col in np.argwhere(entering > 0):
+        inflow = entering[row, col]
+        # Each cell on the path drains the inflow and at least itself. A cell
+        # outside the catchment drains 0, which ends the path.
+        while drainage[row, col] > inflow:
+            drainage[row, col] -= inflow
+            step = _D8_STEPS.get(int(fdir[row, col]))
+            if step is None:
+                break
+            row, col = row + step[0], col + step[1]
+    return drainage[1:-1, 1:-1]
+
+
 def _split_catchment(basin: int, lat: float, lng: float, catchment_poly: Polygon | MultiPolygon,
                      config: DelineatorConfig, no_reach: bool = False, has_inflow: bool = True) -> \
         tuple[Polygon | MultiPolygon | None, float | None, float | None, bool | None]:
@@ -270,7 +316,8 @@ def _split_catchment(basin: int, lat: float, lng: float, catchment_poly: Polygon
         No stream in such a catchment drains the default stream threshold, so
         if snapping finds no stream cell within ``config.search_dist``, the
         outlet snaps instead to the cell that drains the most within that
-        distance.
+        distance. Only drainage from inside the catchment counts; see
+        _drainage_inside.
     has_inflow : bool
         True if any unit catchment drains into this one. It decides how
         ``on_mainstem`` is found; see _is_on_mainstem.
@@ -432,9 +479,6 @@ def _split_catchment(basin: int, lat: float, lng: float, catchment_poly: Polygon
             f"Using stream threshold of {threshold_km2:.4g} km2 "
         )
 
-        # Snap the pour point to a point on the accumulation grid where accum (# of upstream pixels)
-        # is greater than our threshold. This is conventionally called the streams layer.
-        streams = acc > numpixels
         max_dist_km = config.search_dist
 
         if no_reach:
@@ -443,11 +487,16 @@ def _split_catchment(basin: int, lat: float, lng: float, catchment_poly: Polygon
             # than the MERIT-Basins reach threshold, so at the default
             # threshold it has no stream cells at all. If none is within
             # reach, snap to the cell that drains the most instead.
-            nearest = _nearest_cell(streams, acc.affine, lat, lng)
+            #
+            # Leave out what drains in from outside: a cell that the polygon
+            # shares with the river next to it is on that river, not on a
+            # stream of this catchment.
+            drainage = _drainage_inside(fdir, acc)
+            nearest = _nearest_cell(drainage > numpixels, acc.affine, lat, lng)
             if nearest is not None and nearest[2] <= max_dist_km:
                 logger.info(f"Snapped pour point moved {nearest[2]:.3f} km.")
                 return nearest[0], nearest[1]
-            largest = _largest_drainage_cell(acc, acc.affine, lat, lng, max_dist_km)
+            largest = _largest_drainage_cell(drainage, acc.affine, lat, lng, max_dist_km)
             if largest is None:
                 logger.warning(f"No cells with flow data within {max_dist_km:.4g} km of the outlet "
                                f"in its unit catchment, which has no river reach.")
@@ -461,6 +510,9 @@ def _split_catchment(basin: int, lat: float, lng: float, catchment_poly: Polygon
             )
             return lat_snap, lng_snap
 
+        # Snap the pour point to a point on the accumulation grid where accum (# of upstream pixels)
+        # is greater than our threshold. This is conventionally called the streams layer.
+        streams = acc > numpixels
         if not streams.any():
             max_area_km2 = float(acc.max()) * cell_area_km2
             logger.warning(

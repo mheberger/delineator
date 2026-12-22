@@ -15,6 +15,7 @@ from contextlib import closing
 from functools import cache
 
 import geopandas as gpd
+import numpy as np
 import pytest
 from pyproj import Geod
 from shapely.geometry import Point
@@ -23,6 +24,7 @@ from delineator import delineate, trace_downstream
 from delineator.constants import MERIT_REACH_THRESHOLD_KM2
 from delineator.core import _find_megabasin
 from delineator.data import _find_data_file
+from delineator.merit_detailed import _drainage_inside
 from delineator.queries import _is_coastal_catchment, get_rivers, get_upstream_comids
 from delineator.settings import DelineatorConfig
 from delineator.spatial import _point_in_polygon_analysis
@@ -34,6 +36,16 @@ COASTAL_POINTS = {
     27900143: (63.87583, -21.48375),  # south-west coast, 20.2 km²
     27900217: (63.76458, -17.61208),  # south-east coast, 19.8 km²
     27900014: (65.63167, -23.70958),  # north-west coast, 763 km², the largest
+}
+
+# The four coastal unit catchments in Iceland that overlap the mouth of a river
+# draining more than 25 km², by a cell or two. For each: a point in it within
+# 5 km of the mouth, the mouth, and the area in km² of the watershed expected.
+RIVER_MOUTHS = {
+    27900300: ((66.11916666666666, -17.0125), (66.101667, -16.943333), 8.2),
+    27900281: ((64.30069, -15.23174), (64.301667, -15.260833), 20.8),
+    27900049: ((65.86265, -22.65315), (65.851667, -22.644167), 18.9),
+    27900052: ((66.42736, -22.42346), (66.428333, -22.455), 14.5),
 }
 
 # Coastal unit catchments far from the mainland, which the megabasin lookup
@@ -222,6 +234,71 @@ def test_delineate_in_a_coastal_catchment_with_a_low_threshold_snaps_as_usual(ca
     assert rivers is None
     assert watershed["area_km2"].iloc[0] >= 1.0
     assert "coastal unit catchment" not in caplog.text
+
+
+@pytest.mark.parametrize(("comid", "point", "mouth", "area"),
+                         [(comid, *values) for comid, values in RIVER_MOUTHS.items()])
+def test_coastal_outlet_does_not_snap_to_a_neighboring_river_mouth(comid, point, mouth, area, caplog):
+    """
+    Where a coastal unit catchment overlaps the mouth of the river next to it,
+    the outlet doesn't snap to that cell. The accumulation raster gives it the
+    whole river's drainage, but none of that is inside the coastal catchment,
+    so the watershed used to be only the cell itself: 0.0 km².
+    """
+    lat, lng = point
+
+    with caplog.at_level(logging.WARNING):
+        watershed, rivers, outlets = delineate(lat, lng, DelineatorConfig(rivers=True))
+
+    assert watershed["area_km2"].iloc[0] == pytest.approx(area, abs=0.15)
+    assert rivers is None
+    assert "coastal unit catchment" in caplog.text
+
+    catchment = _catchment(comid)
+    assert watershed.geometry.iloc[0].within(catchment.buffer(TOL_DEG))
+    snapped = outlets.geometry.iloc[1]
+    assert catchment.contains(snapped)
+    assert _distance_km(*mouth, snapped.y, snapped.x) > 1
+    assert _distance_km(lat, lng, snapped.y, snapped.x) <= DelineatorConfig().search_dist * 1.01
+
+
+def test_coastal_outlet_near_a_river_mouth_snaps_to_a_stream_inside_the_catchment():
+    """With a lower stream threshold, too, only what drains from inside the coastal catchment counts."""
+    (lat, lng), mouth, _ = RIVER_MOUTHS[27900300]
+
+    watershed, _, outlets = delineate(lat, lng, DelineatorConfig(stream_threshold_km2=5.0))
+
+    assert watershed["area_km2"].iloc[0] >= 5.0
+    snapped = outlets.geometry.iloc[1]
+    assert _distance_km(*mouth, snapped.y, snapped.x) > 1
+
+
+def test_outlet_at_a_shared_river_mouth_gets_the_river():
+    """A point on the river mouth itself, inside both polygons, gets the river's watershed."""
+    _, mouth, _ = RIVER_MOUTHS[27900300]
+
+    watershed, _, _ = delineate(*mouth)
+
+    assert watershed["area_km2"].iloc[0] == pytest.approx(37.7, abs=0.15)
+
+
+@pytest.mark.parametrize(
+    ("fdir", "acc", "expected"),
+    [
+        # A stream flowing east to its mouth, all of it inside
+        ([1, 1, 1, 0], [1, 2, 3, 4], [1, 2, 3, 4]),
+        # 100 cells flow in from outside at the second cell
+        ([1, 1, 1, 0], [1, 102, 103, 104], [1, 2, 3, 4]),
+        # Only the mouth is inside
+        ([0, 0, 0, 0], [0, 0, 0, 104], [0, 0, 0, 1]),
+        # The stream leaves the catchment at the second cell and comes back
+        ([1, 0, 1, 0], [1, 0, 3, 4], [1, 0, 1, 2]),
+    ],
+)
+def test_drainage_inside_counts_only_cells_inside(fdir, acc, expected):
+    """_drainage_inside() leaves out what flows in from outside, in every cell downstream too."""
+    drainage = _drainage_inside(np.array([fdir]), np.array([acc]))
+    assert drainage.tolist() == [expected]
 
 
 def test_delineate_in_a_coastal_catchment_without_snapping():

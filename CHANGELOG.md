@@ -84,6 +84,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   Mississippi. It now comes from the river database: the reach's `uparea`,
   less what joins the reach below that point. In an inland sink, it is the
   sum for the reaches that end there. The `reach` rows were right.
+- In a coastal unit catchment, `delineate()` could return a watershed of 0.0 km²,
+  as at 66.11917, -17.0125 in Iceland. In MERIT-Basins, some coastal unit
+  catchments overlap the mouth of the river next to them by a cell or two. The
+  outlet snapped to that cell, which drains the whole river, but none of the
+  river's basin is in the coastal catchment, so the watershed was only the cell
+  itself. Snapping in a coastal unit catchment, or in a small closed basin that no
+  river flows into, now counts only the drainage from inside it. From that point,
+  the outlet now snaps to the largest coastal stream within 5 km, and its watershed
+  is 8.2 km². This affected 2,962 coastal unit catchments (4.4% of them), in 50
+  megabasins, at points within `search_dist` of the river mouth. A point on the
+  river mouth itself gets the river's watershed, as before.
 - With `fill=True`, a watershed could come back with a one-pixel hole, at
   about 1 outlet in 200. The gap was open to the outside through a slit of no
   width, so it wasn't a hole when the holes were filled, and cleaning or
