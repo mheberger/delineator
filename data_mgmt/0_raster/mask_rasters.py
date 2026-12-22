@@ -33,6 +33,9 @@ Output layout (benchmarked on megabasin 62, November 2026):
   * accum: LERC_ZSTD with MAX_Z_ERROR=0 (lossless) and ZSTD level 15, about
     20% smaller than ZSTD alone for the same read speed in practice.
   * No predictor: PREDICTOR=2 makes these files bigger.
+  * Since December 2026, tiles with nothing but nodata are left out of the file
+    (GDAL's SPARSE_OK), and read back as nodata. Megabasins of small islands
+    (19, 39, 59 and 69) span whole oceans: 150,000 tiles, nearly all blank.
 Masking plus this layout should bring the 120 rasters from 42.3 GB to roughly
 17-20 GB. --strip writes the original layout (DEFLATE, one row per strip)
 instead, for comparison.
@@ -121,6 +124,7 @@ def creation_options(kind: str, src_profile: dict, strip: bool) -> dict:
     else:
         p.update(COMPRESSION[kind], tiled=True, blockxsize=TILE_SIZE, blockysize=TILE_SIZE)
     p["num_threads"] = "ALL_CPUS"
+    p["sparse_ok"] = True
     return p
 
 
@@ -200,8 +204,10 @@ def mask_megabasin(nn: int, args, mega) -> None:
                 n_keep += int(keep.sum())
                 n_added += added
                 for kind, s in srcs.items():
-                    x = s.read(1, window=win)
                     fill = FILL[kind]
+                    x = s.read(1, window=win)
+                    if s.nodata == fill and not (x != fill).any():
+                        continue  # tiles that aren't written are nodata
                     outside = ~keep
                     n_changed[kind] += int(((x != fill) & outside).sum())
                     x[outside] = fill

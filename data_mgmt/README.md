@@ -121,8 +121,8 @@ QGIS, where I could adjust the lines, colors, etc.
 
 ## Megabasins that MERIT-Basins doesn't have
 
-MERIT-Basins leaves out Hawaii and other islands, such as the Azores, Samoa and
-Tahiti, although MERIT Hydro covers them. `2_catchments/build_megabasin.py`
+MERIT-Basins leaves out Hawaii and many islands far from the continents, such as the
+Azores, Samoa and Tahiti, although MERIT Hydro covers them. `2_catchments/build_megabasin.py`
 derives the reaches and unit catchments from the MERIT Hydro rasters instead, with
 MERIT-Basins' conventions, and writes the same databases as steps 4 to 7. Run on
 Iceland, it finds all 1,973 reaches of MERIT-Basins, with the same outlets. Where the
@@ -142,6 +142,27 @@ northwest. To build it, with its tiles listed in `0_raster/basins_tiles.csv`:
 
 The last folder then holds the four data files, a copy of `megabasins.db` with the
 new outline, and `megabasin58_review.gpkg` to look at in QGIS. To put a new megabasin
-into the package, as was done for Hawaii, copy that `megabasins.db` over the bundled one,
+into the package, as was done for these, copy that `megabasins.db` over the bundled one,
 add the ID to `constants.VALID_MEGABASINS` and the four files to `constants.HASHES`, and
 upload the files.
+
+The other islands are in four more megabasins, one for each ocean (December 2026):
+
+| ID | Ocean | Land | Reaches | Coastal catchments |
+|----|-------|------|---------|--------------------|
+| 19 | Indian | 13,918 km² | 147 | 2,954 |
+| 39 | Arctic | 259 km² | 2 | 38 |
+| 59 | Pacific | 11,707 km² | 70 | 3,817, and 1 sink catchment |
+| 69 | Atlantic | 11,011 km² | 56 | 2,119 |
+
+They were built one after the other with the same commands, in the order 39, 19, 69, 59,
+with `--megabasins` set to the `megabasins.db` of the one before. Three things differ:
+
+- Megabasin 59 is stored with longitudes past 180, like 35. Its tiles were shifted with
+  `shift_rasters_360.py` and renamed (`s20w150` is `s20e210`).
+- It was built with `--crossing 180`, which gives it the drainage basins in Fiji that
+  cross the meridian, and takes them out of megabasin 55's outline.
+- The islands were found by comparing the flow direction tiles with the outlines in
+  `megabasins.db`. Groups with an island of at least 1 km², more than 30 km from any
+  megabasin, were included (and all of those east of Fiji). The islets left out are at
+  most 2.7 km². MERIT Hydro has no tile for Niue.

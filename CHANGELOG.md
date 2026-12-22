@@ -26,6 +26,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   files (25 MB) download on first use, as for other regions. Most of its
   streams drain less than 25 km², so for those, set a lower
   `stream_threshold_km2`.
+- Four more megabasins, made in the same way, for the other islands that MERIT
+  Hydro covers and MERIT-Basins doesn't: 19 in the Indian Ocean (Réunion,
+  Mauritius, Seychelles, Kerguelen...), 39 in the Arctic, 59 in the Pacific
+  (Samoa, Tonga, Tahiti, Easter Island...) and 69 in the Atlantic (Azores, Cape
+  Verde, Bermuda, South Georgia...). They have 36,900 km² of land, 275 river
+  reaches and 9,204 unit catchments, in 16 files (90 MB). Megabasin 59
+  also has the parts of Fiji east of 180°, and the drainage basins there that
+  cross it, which megabasin 55 cut off at the meridian.
 
 ### Fixed
 

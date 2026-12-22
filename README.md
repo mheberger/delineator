@@ -672,17 +672,26 @@ a note in the [changelog](CHANGELOG.md). Pin `delineator` to a minor version
 
 The `delineator` package comes bundled with data for Iceland. Beyond this, 
 you will need data files for other regions. 
-The globe is divided into 61 **megabasins** (integer IDs 11–86; data for 
+The globe is divided into 65 **megabasins** (integer IDs 11–86; data for 
 Greenland, megabasin 91, has been omitted from this package):
 
 ![Megabasins map](docs/megabasins.jpg)
 
-Hawaii, megabasin 58, is not on the map. MERIT-Basins has no data for it, so its
-unit catchments and rivers were made for `delineator` from MERIT Hydro, in the
-same way. Most streams in Hawaii drain less than 25 km², the default stream
-threshold, so for a small stream, set a lower one, such as 
-`stream_threshold_km2=2`. Otherwise the outlet snaps to a larger stream nearby, or
-isn't found.
+Five megabasins of islands are not on the map:
+
+| ID | Islands |
+|----|---------|
+| 19 | Indian Ocean: Réunion, Mauritius, Seychelles, Maldives, Kerguelen, and others |
+| 39 | Arctic Ocean: Wiese Island, and Henrietta and Jeannette in the De Long Islands |
+| 58 | Hawaii |
+| 59 | Pacific Ocean: Samoa, Tonga, the Cook Islands, French Polynesia, Easter Island, the Chatham Islands, Fiji's easternmost islands, and others |
+| 69 | Atlantic Ocean: Azores, Cape Verde, Bermuda, Saint Helena, South Georgia, and others |
+
+MERIT-Basins has no data for them, so their unit catchments and rivers were made for
+`delineator` from MERIT Hydro, in the same way. Most streams on these islands drain
+less than 25 km², the default stream threshold, so for a small stream, set a lower
+one, such as `stream_threshold_km2=2`. Otherwise the outlet snaps to a larger stream
+nearby, or isn't found.
 
 Each megabasin requires four data files (vector catchments, vector rivers, 
 flow-direction raster, accumulation raster). These download automatically 
@@ -773,8 +782,8 @@ iterative review.
 
 ### Areas with no data
 
-There are no data for Greenland, Antarctica, and certain islands (e.g., the 
-Azores, Samoa, Tahiti). For outlet points in these areas, `delineate()` logs a
+There are no data for Greenland, Antarctica, Niue, and many islets, all of them
+smaller than 3 km². For outlet points in these areas, `delineate()` logs a
 warning and returns `None`.
 
 

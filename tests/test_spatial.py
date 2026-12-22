@@ -85,7 +85,7 @@ def _megabasin_rows():
 
 def test_megabasins_match_valid_list():
     """
-    The basin IDs in megabasins.db are exactly constants.VALID_MEGABASINS (61 of them).
+    The basin IDs in megabasins.db are exactly constants.VALID_MEGABASINS (65 of them).
 
     Catches a megabasin added to or dropped from the database or the list
     without the other being updated. This test passed even on the broken
@@ -177,20 +177,28 @@ def test_get_rtree_table_ignores_the_case_of_the_name():
 
 def test_megabasin_outlines_have_no_holes():
     """
-    The megabasin outlines have no holes.
+    The megabasin outlines have no holes, except where another megabasin fills them.
 
     Extending the outlines with the coastal unit catchments left 651,078
     holes, nearly all slivers between coastal catchments, plus lagoons and
     inlets. A point in one was in no megabasin, unless the 5 km search
     distance reached an outline. All of them are filled now, as is the hole
     in megabasin 14 covered in the test below.
+
+    In Fiji, megabasin 55 surrounds seven single cells of 59, where a stream
+    that crosses 180° flows from corner to corner (see test_islands.py).
     """
     import shapely
     from shapely.geometry import Polygon
 
-    holes = [(basin, round(Polygon(ring).area, 6)) for _, basin, geom in _megabasin_rows()
+    outlines = {basin: geom for _, basin, geom in _megabasin_rows()}
+    holes = [(basin, Polygon(ring)) for basin, geom in outlines.items()
              for part in shapely.get_parts(geom) for ring in part.interiors]
-    assert not holes, f"(megabasin, hole area in square degrees): {holes}"
+    gaps = [(basin, hole.area) for basin, hole in holes
+            if not any(hole.difference(geom).area < 1e-6 * hole.area
+                       for other, geom in outlines.items() if other != basin and geom.intersects(hole))]
+    assert not gaps, f"(megabasin, hole area in square degrees): {gaps}"
+    assert {basin for basin, _ in holes} <= {55}
 
 
 def test_point_in_the_old_enclave_is_in_megabasin_14():

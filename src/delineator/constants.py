@@ -13,9 +13,9 @@ KM_PER_DEGREE = math.pi * EARTH_RADIUS_KM / 180  # great-circle km per degree of
 
 # Megabasins that continue past the 180° meridian. Their data files store the
 # longitudes there as more than 180, so that no polygon is cut in two:
-# easternmost Russia runs to 191.0° (169.0° W) in megabasin 35. See
-# spatial._data_longitude().
-MEGABASINS_PAST_180 = (35,)
+# easternmost Russia runs to 191.0° (169.0° W) in megabasin 35, and the
+# Pacific islands to 254.6° (105.4° W) in 59. See spatial._data_longitude().
+MEGABASINS_PAST_180 = (35, 59)
 
 # Drainage area above which MERIT-Basins defines a river reach (and gives it
 # a unit catchment). A property of the dataset, independent of the user's
@@ -47,13 +47,14 @@ FDIR_NODATA = 247
 # many decimal places shall we use?
 ROUNDING_DECIMALS = 6
 
-# MERIT-Basins has 61 megabasins. We leave out Greenland (91) and add Hawaii (58), which MERIT-Basins
-# does not have (see data_mgmt/2_catchments/build_megabasin.py), so there should be 61 here
-VALID_MEGABASINS = [11, 12, 13, 14, 15, 16, 17, 18, 21, 22, 23, 24, 25, 26, 27, 28, 29, 31, 32, 33, 34, 35, 36, 41, 42,
-                    43, 44, 45, 46, 47, 48, 49, 51, 52, 53, 54, 55, 56, 57, 58, 61, 62, 63, 64, 65, 66, 67, 71, 72, 73,
-                    74, 75, 76, 77, 78, 81, 82, 83, 84, 85, 86]
+# MERIT-Basins has 61 megabasins. We leave out Greenland (91) and add five that MERIT-Basins does not
+# have (see data_mgmt/2_catchments/build_megabasin.py): Hawaii (58), and the islands far from any other
+# megabasin in the Indian (19), Arctic (39), Pacific (59) and Atlantic (69) Oceans. So there should be 65
+VALID_MEGABASINS = [11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 24, 25, 26, 27, 28, 29, 31, 32, 33, 34, 35, 36,
+                    39, 41, 42, 43, 44, 45, 46, 47, 48, 49, 51, 52, 53, 54, 55, 56, 57, 58, 59, 61, 62, 63, 64, 65,
+                    66, 67, 69, 71, 72, 73, 74, 75, 76, 77, 78, 81, 82, 83, 84, 85, 86]
 
-assert len(VALID_MEGABASINS) == 61
+assert len(VALID_MEGABASINS) == 65
 
 # Location of the megabasins spatialite file (sqlite equivalent of a geopackage or shapefile)
 MEGABASINS_DB_FILE = files('delineator').joinpath('data', 'megabasins.db')
@@ -75,6 +76,7 @@ HASHES = {
     "accum16.tif": "16c0b35068a19bbdc1871dfe517c744fb2e91f094836a2cf212c538a00833a69",
     "accum17.tif": "a7e575c7dcbee520ba0bbd98f79250bbda0f67430c710a0caffc456001bb8229",
     "accum18.tif": "8e3a0f316ac403c9354e2cab0ab6618363430e515ea319b43e4f6c4383837f7c",
+    "accum19.tif": "bd6c6f2d70ba0eff1a233a0356c4d027747842fda0f46175409dd910f7a13d21",
     "accum21.tif": "42d0032f2101c3a90b15d9c52896a369a9b6d1c3483b6bc311a6786487ff60ce",
     "accum22.tif": "31353814c9677904b37124c1df791a2e9d572388abb8bf4a10680404672f7d35",
     "accum23.tif": "98a21d03b6afcaa01682416f9ec2ee48c0d8613209640a0570a052d55ff1f2a6",
@@ -90,6 +92,7 @@ HASHES = {
     "accum34.tif": "9eb39322a9c08d505f5fbf42b1d8d7e65c594ddaa804a6da0995182f38df06b3",
     "accum35.tif": "18d671fbc54b01f5f90332dacacb6ad2d014ed082a6976103ac1e1d260469c66",
     "accum36.tif": "0e64566bcdec9cf3aa4541d74cba251d78f4d909a9f1e0c584f4d138a78c27b4",
+    "accum39.tif": "3ff0d51bebf50d63345ba75cc0bb19337d09419c0bf54311099a91e48bf3f4ae",
     "accum41.tif": "9a9413facb011a45454c549b15cd0dca5ab452a00d0bd00f582971291b86828b",
     "accum42.tif": "33ed36ce0cbfab6c62b70af2a7781b0ba090fc7a2e6e53361d57e2ce759d2047",
     "accum43.tif": "e523290019d33614bdcef053c8b560f52a311c85c3116ff60d2379529dfdc783",
@@ -107,6 +110,7 @@ HASHES = {
     "accum56.tif": "4fd1f5c9c3c6c71ef433cb5dbd9648a790695a177eee75f25ba609dfc5728171",
     "accum57.tif": "2d2cbedf1fb3fc04a049e4efffacc393db99759189b321f248e85eb4ce8f554f",
     "accum58.tif": "5b51019f1bd35bed1a92dba41f5c503431d35ebbcdf2daccbf2b812341189866",
+    "accum59.tif": "c7ef4ed992a87a3792f939dc202501db7bae4003ff05e4266f7082035bc15497",
     "accum61.tif": "e29b6ce4d41026af2b39386d4270ad02d56094d3f0ddbf511b130a48abe91ce1",
     "accum62.tif": "62640368ef36526a984504daa8cdc75d059fe7673c80714f11bc48cb4d8d957e",
     "accum63.tif": "1d5cadd0e12fe6b48f1c99c3ecce7196432ddc8dad9e114ce9bbefa0c5666e38",
@@ -114,6 +118,7 @@ HASHES = {
     "accum65.tif": "53af8bae8e077a9816d3196fadfaf355dff654cff545bdfffe711cda97a07990",
     "accum66.tif": "aae5aa5fe6a1fb6db0122819aeeb0df231dbb7ba69953e7454c4a8c8f8d34ca1",
     "accum67.tif": "1f11ad4c06de6cfaad5f559faba68c2ee3be58376a79712b555da5cba466867b",
+    "accum69.tif": "0f16585f6b4e3bf6317ee161977924e4acd119cdba63113ba73399d36210dba9",
     "accum71.tif": "a24837a80ea0553cc45fcb73d434b0d33180d3629f8bb34603a2a2aef10ac950",
     "accum72.tif": "bdbeceec21c198682944c3d72cb6c30ce94d0ffe52a7dbdd12205466f3425c3d",
     "accum73.tif": "64f8876420c2d03358559419cf348103216df00f6560b30eac8cc769caaa128b",
@@ -136,6 +141,7 @@ HASHES = {
     "flowdir16.tif": "a8ceab4a7cbbcc9727ee280ec17c1eb84f86e546af7f6f4b676fdd773630315b",
     "flowdir17.tif": "8a1b9b2f5ef9e058973239c8d92666ec8f404de2a9b3590e7b9af73a6da6f19e",
     "flowdir18.tif": "a043ef4acf6ce4b82113a519e24c173dc1da85906d46dc635074b95d9dd79f57",
+    "flowdir19.tif": "17f73acd51bf28cc85d1eb2ad89fface61ff6201b81db4fb8bfa1073e78f9263",
     "flowdir21.tif": "11a6a880e0c4b806d6dee62aec7fae9cf35e13da05b8dccc86b7113c00663283",
     "flowdir22.tif": "167b1be92edd9da5501094f9239447353d7da46f9d9ee39784f2d1c3e7c14a83",
     "flowdir23.tif": "560b90934bb3f7935d675624597bce6f35e05e3fc09d9ee922bbe39d2bc6bd9b",
@@ -151,6 +157,7 @@ HASHES = {
     "flowdir34.tif": "247fc750859a3417569317912c862a203eafa8557fccfc623d837ce22277ecde",
     "flowdir35.tif": "a22a51aaba942f4c52835d787f2b2acb483c9153dc47937ca5adb8ae190f9481",
     "flowdir36.tif": "542f23b20323f654be68b8024b52fde33bfa300f8221762915baec950450c07e",
+    "flowdir39.tif": "1d03484066d418a05d08c4d59f0f280d7d9da205ee537b1f4939dc334b38aaeb",
     "flowdir41.tif": "86739441e51108588e3295feae5b5968f8e26619b49e0719f6777845508360fb",
     "flowdir42.tif": "8f5cc3654623cc57b6e2848fe665a98ba9bddf4dff43de70a5fafe78a482b7da",
     "flowdir43.tif": "33d41e4c609194007b4f8ebf3a658e0729df91b72ec7829971e6ff966d7a915a",
@@ -168,6 +175,7 @@ HASHES = {
     "flowdir56.tif": "81c766892a427ef03208fbd15eb78bcb8c1f630db506be89872eaa236a30c54e",
     "flowdir57.tif": "0d55f314a7462f7d14dc75fa5b7ae5ccf7f12ee20957e044da6f1aa16b6f3580",
     "flowdir58.tif": "7d50a35c191f9bcf178d50bf8175318c0b770480a49592fe76440e6878bee8ae",
+    "flowdir59.tif": "ae196ffcdd06c3b9b45012a3eb53eafdb6eb765b2e49cf93e54e98e0d7307742",
     "flowdir61.tif": "1a07ca3edbd36b84b6443694e6a8135871b43ed1dd55f7faa1e8f4bd1be712a2",
     "flowdir62.tif": "ffdf2f328b6121925a60cae190db9ed1c5c27a78c6f9dd42dea371e45803fde4",
     "flowdir63.tif": "46632ee93c1dfea4fcb683879c6bd427c2c39b9f0deac40683df76852ebc3f09",
@@ -175,6 +183,7 @@ HASHES = {
     "flowdir65.tif": "56879525c83f9cd774ccbd07699da973276e2989af470045d17b799043a0ab82",
     "flowdir66.tif": "1b8495dc553e94de8a6ab6966087e12945964d608704ac83febf663ae7a18469",
     "flowdir67.tif": "07310b6b0555ef2bcc83e5f461c95e73b3106249e95e44fbf219d5e1044f7b30",
+    "flowdir69.tif": "d1700f6f0173e4a2c1d5286c7d6e6f750d868bff61412ce71ff8cd10bdd80d55",
     "flowdir71.tif": "5043113123885cdde906221f6797c45eeb69710754c7247f9fc599ef7a3a9d33",
     "flowdir72.tif": "dcbf21aca87c6d1500259804d5680e1c95396893a9cb5b904ee1fc1500867242",
     "flowdir73.tif": "10804e5501979bf189575535fa23a6e99828f39819252350dc6a3b52a3477f39",
@@ -197,6 +206,7 @@ HASHES = {
     "basins16.db": "864b521b24cfe3aae876acd792403d9f9133ac7dd3f5c757a87933de03cd267e",
     "basins17.db": "e57dedd97a2524b31125fedd59126a81c03e4691e2bc3ed70fc8b97ac5c7abbe",
     "basins18.db": "50c7981e84f987070eb237d5bf51fa397e48c2f85b9a9db58bbe9b06b8371f71",
+    "basins19.db": "78b300c52060c96e74114d4f8306f2a3a18ff997fe2d1e93625ee6f98337e19a",
     "basins21.db": "fdfbea3b4b226f133f7e532b85c2cbd3fbd9359457f63c321322348ce79c825d",
     "basins22.db": "16fdbe570fbafdb25770777e5a7ce2bb484257bdae602586a258e7d9f2eeeb1c",
     "basins23.db": "539833075fde8a38d3db768f388f536215ff892654677755111be84713fb706e",
@@ -212,6 +222,7 @@ HASHES = {
     "basins34.db": "ebfe326a89db35ff37282e7f23f691fffd9efce6f0652170efef9d96494de18f",
     "basins35.db": "b5aac040c2e1761cb12ee3b0d76d65f77d83887f0cb474ea6743b393d9843215",
     "basins36.db": "b45e9875ba52cfa211d600d32003b04082cacab1f26d45f43856e86444543115",
+    "basins39.db": "40c3be4fceb490ed08025a8488ea3b472187ff572c00efc01511258cc88b10f7",
     "basins41.db": "11f9b2761df568fe840404388414aa15cc63d2bb63249b4f7cd62e510232e6db",
     "basins42.db": "9f94fc5586ee0adffb0a46b7018eb66eafb214f7a529d6df1a256a315ec9585d",
     "basins43.db": "6cf15ec5041f27cf0dc295a34e933b164bc60d0ce997316e5c6e6721afeb6848",
@@ -229,6 +240,7 @@ HASHES = {
     "basins56.db": "6c15aa59f19b1128939abce2916a4c07495804edb94268bcba04d2fa148777f9",
     "basins57.db": "5bf403be331821b9ab06d7e0bfb605e4a4bdb9b451b293e29c9d97f4ecf15b74",
     "basins58.db": "ea5f2f2bbfab4341c38a2066111e22538fd0193f3085314ecd377f70cadb5437",
+    "basins59.db": "cfb5be4bf86b0e02ae8d129a5cdc3ea5cc9ef37d2ba768c45f4b8fd38221b3c9",
     "basins61.db": "b69bca0da2642a04398f6b8408deb55c34cede74efeaedb927aefe1f85a1e1db",
     "basins62.db": "d9c83e2778d54031589a5b3f4337b870034685a1ae4bda91b4ec4261620456fd",
     "basins63.db": "f0bd08a5aaa997c0c14885cf3e9a456ee4878d2861891f7ccfc78f1b6e8aa599",
@@ -236,6 +248,7 @@ HASHES = {
     "basins65.db": "392309601257e3a988f19d5205bd406dbb487267d1b22d12de49f47044705971",
     "basins66.db": "b72f3e44183a15cd58c5cd7b74f005a28c4728f94692494b017823d5c56a03a6",
     "basins67.db": "e45915980ccb4f895f62e54da7489030b7769a1fe7431dd5de3167c996400584",
+    "basins69.db": "f4cf4491f500b397e43c9bb133c74bec44d91f8ccae6c0474dde397a3d9f929e",
     "basins71.db": "0d4af34477f37f91811544317d6790783f09e6303e8e81c4cf7f05f8375262e7",
     "basins72.db": "e84f198b9830ee679b6220014116cfe07ec10cd507d25639748159a3465ed6da",
     "basins73.db": "31ddcf6a72e6efffa8a11a313461392d7646701df5c38c82d7525eebdb146f4c",
@@ -258,6 +271,7 @@ HASHES = {
     "rivers16.db": "1373fdbbae831439896ef71db1977edc9c51b223799a2f526465e376dffb4f16",
     "rivers17.db": "5113d5678fba6b9487df5400dcbb1869c73bdc972bbfb9258065395f73a3ff37",
     "rivers18.db": "2e6fe35ed57effdd18698ec0d0a27955e58e43f616adcb985f4719690f3d8e25",
+    "rivers19.db": "adc39a02a39306a472624bb2f92be6a489410d22b6452745fbc0357f4f693663",
     "rivers21.db": "7f4421a0f115a0f40bec5a5cfd2c99f9a47d98b7e036306297e20776fc4cb79f",
     "rivers22.db": "fe843a88003137b49bff6f938f95810c41133a1e153bbe0a55ac5ed10436b9de",
     "rivers23.db": "6af5a015648084cd6cbe3853a43bc5845d283f6c283c5fa3e8bbad522d2aed68",
@@ -273,6 +287,7 @@ HASHES = {
     "rivers34.db": "d963ab275244d35b2c22707d9a6837dee433ac9fe6f8564c92a64b8148a1f40f",
     "rivers35.db": "da961a4913082974af6dde6fe55ee0cb3590a6f38dc01b5bd573f6a07d698483",
     "rivers36.db": "65e51bc211c5fd4e42a4a3a24563502ae01882103e2f16938a5db754cddd0c61",
+    "rivers39.db": "36e823ecad85a416f616b49356d8542eb17f85b479102262f9f1197712150b6c",
     "rivers41.db": "98ff78382525d9b5580087d35ef8e219c90f28a91f1b65a4ce59678518a25b11",
     "rivers42.db": "6bf81c90df82d3e599fee68e0cc956f60af798b2e32c299457f10a9e235d7ce9",
     "rivers43.db": "52d9dfb7d935916e12bb07ca5260ab75ad56d11d7e3a703249baca8aab2f19fb",
@@ -290,6 +305,7 @@ HASHES = {
     "rivers56.db": "eefee16bdc888a28fbeae5014447d7a3890dcaedf4b677c634c1192354fc3ba9",
     "rivers57.db": "d149e92d479308ae7950cb0026a7a525b1cdc45e0df66d38c2aea3d4b41532e6",
     "rivers58.db": "ce905c7bfc0c42b87ee4d25901707e0f371229fa8c0f83e4b5876c047d98145a",
+    "rivers59.db": "aba5174c097cc27988cd389a1fe412e2365778dea7df95a424f713543c5a5b79",
     "rivers61.db": "27d548b954de69695849a196a1af9402823b9ebb9af985d98bb0793903f42880",
     "rivers62.db": "87a83c98e1923fdb7678ba602bc45e0da025342694ba51844c01a60427b5686b",
     "rivers63.db": "cd53cd19e3c2c918283f4b722816281044ec2f236ba819c66a6030d3e4c0e670",
@@ -297,6 +313,7 @@ HASHES = {
     "rivers65.db": "8c91f9702c6114aefa7d70f910a0fe6d960b6545596254b96404937dd3ae9cc0",
     "rivers66.db": "f6f8196d670b2b33f803dbf40c62235e9a3028ddc9dd5125200db6eeb692a6e8",
     "rivers67.db": "a861401a374dda1a015b83bda4a9c025874a012931e4a7cc3c49ea98c50b5507",
+    "rivers69.db": "1f141736b27be1bcf6d3d12cddce9f1b1b6269760c69c83f78ca1cc45f392f41",
     "rivers71.db": "9e4438578780a7373337a2502f1a191915a5851a137b129d74e52163065c22d4",
     "rivers72.db": "f163c634a5fd771d7c305898f7b9fb08880d611a1d1a06badcdb6132f873a90b",
     "rivers73.db": "93ea0d51062d0212618b87a518e570badea5e31ed99b6e2aca8db8b1ab4793ea",

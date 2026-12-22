@@ -72,7 +72,7 @@ deleted if they aren't written again. `flowpath_<id>` is from another run, so it
 
 ## Data model — critical to understand before changing anything
 
-The globe is split into **61 megabasins** (integer IDs 11–86; Greenland/91 excluded),
+The globe is split into **65 megabasins** (integer IDs 11–86; Greenland/91 excluded),
 listed in `constants.VALID_MEGABASINS`. Each megabasin needs four data files:
 `basins{NN}.db`, `rivers{NN}.db` (SQLite/SpatiaLite vector), and `flowdir{NN}.tif`,
 `accum{NN}.tif` (rasters).
@@ -164,9 +164,22 @@ listed in `constants.VALID_MEGABASINS`. Each megabasin needs four data files:
   `data_mgmt/2_catchments/build_megabasin.py` derives its reaches and unit catchments from
   the MERIT Hydro rasters, with MERIT-Basins' conventions (checked on Iceland). Its coastal
   catchments differ on purpose: each coastal basin of 1 km² or more is one of its own,
-  because a coastal outlet snaps to the cell that drains the most in its polygon. Hawaii
-  has no inland sinks, which the script doesn't handle. Other islands that MERIT Hydro
-  covers and MERIT-Basins lacks (the Azores, Samoa, Tahiti...) could be added the same way.
+  because a coastal outlet snaps to the cell that drains the most in its polygon.
+- **So are megabasins 19, 39, 59 and 69**: the islands far out in the Indian, Arctic,
+  Pacific and Atlantic Oceans. They hold every island group that no other megabasin
+  covers and that has an island of 1 km² or more. Left out are about 9,000 islets, the
+  largest 2.7 km², nearly all within 30 km of another megabasin; Niue isn't in MERIT Hydro.
+  Their rasters span whole oceans (up to 10 billion pixels) but are at most 2.4 MB, because
+  tiles with only nodata aren't stored (`SPARSE_OK`). 59 has longitudes from 176.9° to
+  254.6° (it is in `MEGABASINS_PAST_180`). Megabasin 39 has two reaches and no L1-L4.
+  59 has one sink catchment (59800001, the crater of Tofua in Tonga).
+- **In Fiji, 59 borders on 55**, whose data end at 180°. The drainage basins with land east
+  of 180° are in 59, whole, and were cut out of 55's outline (35.5 km²), so that no
+  watershed stops at the meridian. That left seven one-cell holes in 55's outline, which 59
+  fills, where such a basin's stream flows from corner to corner. `basins55.db` was not changed: three of its coastal
+  catchments (55900497, 55900507, 55900518) still hold the western part of basins that
+  are now in 59. An outlet in the rest of those three can snap to such a stream, and its
+  watershed is then cut at 180°, as it always was.
 - v5 also corrects the areas in megabasin 35 (`area_km2` in `basins35.db`, `uparea` in
   `rivers35.db`) for what crosses or lies downstream of 180°. The two files belong
   together: high-res mode subtracts one from the other. See `data_mgmt/README.md`, step 5.

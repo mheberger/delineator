@@ -212,7 +212,8 @@ def write_hierarchy_and_counts(
     Also inserts L0 expected_counts (always 1) for the l0_basins table (smallest unit catchments).
     """
     level_names = [f"L{i}" for i in range(1, n_levels + 1)]
-    col_names = ", ".join(f"l{i}_id" for i in range(1, n_levels + 1))
+    # A megabasin with very few unit catchments may have no levels above L0
+    col_names = ", ".join(f"l{i}_id" for i in range(n_levels + 1))
     placeholders = ", ".join(["?"] * (n_levels + 1))   # l0_id + N level cols
 
     conn = get_db_conn(db_path)
@@ -226,7 +227,7 @@ def write_hierarchy_and_counts(
         hier_rows.append((int(unit_id), *vals))
 
     conn.executemany(
-        f"INSERT OR REPLACE INTO catchment_hierarchy (l0_id, {col_names}) "
+        f"INSERT OR REPLACE INTO catchment_hierarchy ({col_names}) "
         f"VALUES ({placeholders})",
         hier_rows,
     )

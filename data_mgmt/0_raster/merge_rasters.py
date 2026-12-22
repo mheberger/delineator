@@ -10,15 +10,18 @@ covering the bounding box of the megabasin's tiles. The ocean, and places that n
 tile covers, have the file's nodata value: 0 in accum (-9999 in the tiles) and
 247 in flowdir.
 
-It differs from the QGIS scripts in three ways:
+It differs from the QGIS scripts in four ways:
   * A missing tile is an error, and the megabasin is not written. gdal_merge
     leaves out files it can't open and carries on, so the gap is easy to miss.
   * Each file is written once, from top to bottom, under a temporary name. A run
     that is interrupted doesn't leave a partial file behind.
   * Files that may be too big for a classic TIFF (4 GB) are written as BigTIFF.
+  * Blocks with only ocean are left out of the file, and read back as nodata
+    (GDAL's SPARSE_OK). Megabasins of small islands (19, 39, 59 and 69) span
+    whole oceans.
 
 basins_tiles.csv lists the tiles that make up each megabasin. Tiles east of 180°
-(megabasin 35) are listed with longitudes past 180, e.g. n65e185 for MERIT's
+(megabasins 35 and 59) are listed with longitudes past 180, e.g. n65e185 for MERIT's
 n65w175. Make them with shift_rasters_360.py and rename_merit_tiles.py.
 
 The next step is mask_rasters.py, which blanks out the neighbouring megabasins
@@ -120,9 +123,12 @@ def merge_tiles(tile_paths: list[Path], dst_path: Path, tile_ocean: int, fill: i
         with rasterio.open(tmp_path, "w", driver="GTiff", count=1, dtype=srcs[0].dtypes[0],
                            width=width, height=height, crs=srcs[0].crs, transform=transform,
                            nodata=fill, compress="deflate", bigtiff="if_safer",
-                           num_threads="ALL_CPUS") as dst:
+                           sparse_ok=True, num_threads="ALL_CPUS") as dst:
             for row0 in range(0, height, CHUNK_ROWS):
                 n_rows = min(CHUNK_ROWS, height - row0)
+                if not any(row < row0 + n_rows and row + s.height > row0
+                           for s, (row, _) in zip(srcs, offsets, strict=True)):
+                    continue  # no tile here: blocks that aren't written are nodata
                 merged = np.full((n_rows, width), fill, dtype=dst.dtypes[0])
                 for s, (row, col) in zip(srcs, offsets, strict=True):
                     # The rows of the output that this tile and this chunk share
