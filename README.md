@@ -677,7 +677,10 @@ Greenland, megabasin 91, has been omitted from this package):
 
 ![Megabasins map](docs/megabasins.jpg)
 
-Five megabasins of islands are not on the map:
+The frames mark megabasins made up of small, scattered islands. Megabasin 35 crosses
+the 180° meridian, so its eastern tip is at the left edge of the map. Greenland is in gray.
+
+Five of the framed megabasins are not part of MERIT-Basins:
 
 | ID | Islands |
 |----|---------|
