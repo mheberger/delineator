@@ -859,7 +859,7 @@ homepage, this GitHub repository. Here's a BibTeX entry:
   title     = {delineator: Global Watershed Delineation with Python},
   year      = {2026},
   publisher = {GitHub},
-  version   = {3.0.0},
+  version   = {3.1.0},
   url       = {https://github.com/mheberger/delineator}
 }
 ```
