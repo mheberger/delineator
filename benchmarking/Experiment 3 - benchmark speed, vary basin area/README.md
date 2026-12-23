@@ -164,6 +164,18 @@ over November, as the median over the 82 outlets:
   17.1 and 104 times slower than delineator (November: 14.2 and 84.8). Cold,
   from launch, they're 2.39 and 6.74 times slower (November: 2.75 and 6.93).
 
+### Check with delineator 3.1.0 (December 2026)
+
+On 23 December 2026, the 82 outlets were delineated again with delineator 3.1.0
+and the v5 data, with the harness's settings. All 82 watershed areas were the
+same as in `results/2026-12-14_1905/areas.csv`.
+
+The benchmark itself was not repeated, so the times and memory above are for
+3.0.0. In a rough check, 12 outlets from Experiments 3 and 4 were timed warm,
+in two runs with each version, both on the v5 data. The sum of the outlets'
+median times was 9.9 and 7.3 s with 3.0.0, and 10.9 and 7.0 s with 3.1.0. The
+two versions differed by less than two runs of the same version did.
+
 ## Aggregation ablation (December 2026)
 
 `aggregation_ablation.py` isolates the hierarchical aggregation. For each of

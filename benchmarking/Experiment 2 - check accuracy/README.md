@@ -253,6 +253,21 @@ reference).
 - **Wrong river:** delineator's outlet landed on the wrong river less often
   than ESRI's: 3 against 16 of the 119 gages with a valid reference.
 
+### Check with delineator 3.1.0 (December 2026)
+
+On 23 December 2026, I delineated the 120 gages again with delineator 3.1.0 and
+the v5 data, with the settings of `py/rerun_v3.py` and `py/rerun_vector.py`,
+and compared the watersheds with those from 3.0.0. The results above still
+hold:
+
+- **Hybrid:** every outlet snapped to the same place, and 118 of the 120
+  watersheds were identical. The other two differ by less than 0.02 km²: 0.014
+  km² of 102,672 km² for gage 07331600, and 0.007 km² of 63,546 km² for gage
+  06856600. No CAC changed by more than 2e-7.
+- **Vector-only:** all 120 watershed areas were the same.
+
+The files in `results/` are still those from 3.0.0.
+
 ## Conclusion
 
 The results were slightly surprising to me. I quickly realized that ESRI's

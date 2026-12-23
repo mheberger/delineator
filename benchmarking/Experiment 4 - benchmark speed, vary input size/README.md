@@ -120,4 +120,16 @@ because the masked rasters have the same extent. Because delineator got faster,
 warm pysheds and TauDEM are now 14.5 and 78.2 times slower than delineator
 (November: 13.2 and 66.9).
 
+### Check with delineator 3.1.0 (December 2026)
 
+On 23 December 2026, the 46 outlets were delineated again with delineator 3.1.0
+and the v5 data, with the harness's settings. All 46 watershed areas were the
+same as in `results/2026-12-15_0920/areas.csv`. The benchmark itself was not
+repeated; see Experiment 3's README for a rough check of the speed.
+
+The raster sizes above are those of the v4 data. In v5, megabasin 35's rasters
+continue past the 180° meridian, and have 3.53 billion cells instead of 1.98
+billion. The other 45 rasters have the same size as before. Version 3.1.0 also
+added five megabasins of ocean islands, three of them with larger rasters still
+(19, 59 and 69: 7.0 to 10.1 billion cells, nearly all blank). They aren't in
+this experiment, since no river there drains 10 million cells.
