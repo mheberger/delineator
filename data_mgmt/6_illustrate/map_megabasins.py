@@ -36,7 +36,7 @@ REPO = Path(__file__).resolve().parents[2]
 MEGABASINS_DB = REPO / "src" / "delineator" / "data" / "megabasins.db"
 COUNTRIES = Path(r"C:\Data\GIS\Natural_Earth\ne_010m\countries\ne_10m_admin_0_countries.shp")
 
-WIDTH_PX, DPI, FONT_PX = 2400, 200, 28
+WIDTH_PX, DPI, FONT_PX = 2400, 200, 32
 SOUTH, NORTH = -64, 90      # Latitudes the map covers
 TOP_PX = 48                 # Space above the map, for labels
 
@@ -51,8 +51,8 @@ COLOR = {
     66: 4, 67: 0, 69: 0, 71: 4, 72: 2, 73: 1, 74: 3, 75: 4, 76: 0, 77: 2, 78: 1, 81: 3, 82: 0, 83: 3, 84: 1, 85: 0,
     86: 2,
 }
-OPACITY = .7       # Of the fills. They cover the grid all the same.
-INK, OCEAN, GRID, GRAY = "#1f2328", "#f1f5f9", "#d5dde5", "#d9d9d9"
+OPACITY = 0.7       # Of the fills. They cover the grid all the same.
+INK, OCEAN, GRID, BACKGROUND = "#1f2328", "#f1f5f9", "#a2c0de", "#e3f1ff"
 
 # Frames around the islands, in the style of a subway map: every side is horizontal, vertical
 # or at 45 degrees, and the corners are round. The corners are (x, y) on the map, in units of
@@ -157,7 +157,7 @@ def main(output):
             for line in shapely.get_parts(shapely.line_merge(shape.exterior.difference(edge))):
                 ax.plot(*line.xy, color=shade(color, .72), lw=4 * pt, zorder=2.5, solid_capstyle="butt")
 
-    ax.add_patch(patch(greenland, fc=GRAY, ec="#a8a8a8", lw=pt, zorder=3))
+    ax.add_patch(patch(greenland, fc="#dbd9d9", ec="#a8a8a8", lw=pt, zorder=3))
     for basin, polygons in parts.items():
         # The outline keeps islands smaller than a pixel visible
         color = FILLS[COLOR[basin]]
