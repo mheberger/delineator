@@ -5,7 +5,7 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 
-## [Unreleased]
+## [3.1.0] - 2026-12-22
 
 ### Added
 
@@ -968,6 +968,7 @@ Initial release.
 - Sample data for Iceland bundled in the repository.
 - Configuration via `config.py`.
 
+[3.1.0]: https://github.com/mheberger/delineator/compare/v3.0.0...v3.1.0
 [3.0.0]: https://github.com/mheberger/delineator/compare/v2.2.6...v3.0.0
 [2.2.6]: https://github.com/mheberger/delineator/compare/v2.2.5...v2.2.6
 [2.2.5]: https://github.com/mheberger/delineator/compare/v2.2.4...v2.2.5
