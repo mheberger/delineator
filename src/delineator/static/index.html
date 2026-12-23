@@ -895,7 +895,16 @@ function pointMarker(latlng, isSnapped) {
   });
 }
 
-function showWatershed(lat, lng, data) {
+// The map repeats the world every 360° of longitude, and the user may have
+// clicked on another copy of it, e.g. at 185° after panning east from Russia
+// across the antimeridian. The server's results are on the usual copy, so
+// draw them lngShift degrees over, a multiple of 360, where the user clicked.
+// Only the drawing moves: the downloads keep the usual longitudes.
+function shiftedCoords(lngShift) {
+  return ([lng, lat]) => L.latLng(lat, lng + lngShift);
+}
+
+function showWatershed(lat, lng, lngShift, data) {
   // ── Watershed polygon ──
   let watershedArea = null;
   if (data.watershed) {
@@ -907,6 +916,7 @@ function showWatershed(lat, lng, data) {
       lng = props.outlet_lng;
     }
     watershedLayer = L.geoJSON(data.watershed, {
+      coordsToLatLng: shiftedCoords(lngShift),
       style: {
         color:       '#f50a0a',
         weight:      2,
@@ -923,12 +933,16 @@ function showWatershed(lat, lng, data) {
   if (data.rivers) {
     const features = data.rivers.features || [];
     riverCount = features.length;
-    riversLayer = L.geoJSON(data.rivers, { style: riverStyle(features) }).addTo(map);
+    riversLayer = L.geoJSON(data.rivers, {
+      coordsToLatLng: shiftedCoords(lngShift),
+      style: riverStyle(features),
+    }).addTo(map);
   }
 
   // ── Outlets ──
   if (data.outlets) {
     outletLayer = L.geoJSON(data.outlets, {
+      coordsToLatLng: shiftedCoords(lngShift),
       pointToLayer: (feature, latlng) => pointMarker(latlng, feature.properties?.type === 'snapped'),
       onEachFeature: (feature, layer) => {
         if (feature.properties?.type) {
@@ -942,10 +956,11 @@ function showWatershed(lat, lng, data) {
   setDownloadLinks(data.watershed, data.rivers, null);
 }
 
-function showFlowpath(lat, lng, data) {
+function showFlowpath(lat, lng, lngShift, data) {
   // ── Flow path, drawn like rivers ──
   const features = data.flowpath.features || [];
   flowpathLayer = L.geoJSON(data.flowpath, {
+    coordsToLatLng: shiftedCoords(lngShift),
     style: riverStyle(features),
     onEachFeature: (feature, layer) => {
       const p = feature.properties || {};
@@ -959,7 +974,7 @@ function showFlowpath(lat, lng, data) {
   map.flyToBounds(flowpathLayer.getBounds(), { padding: [40, 40], duration: 1.5, maxZoom: 14 });
 
   // ── Starting point: where the user clicked ──
-  startLayer = pointMarker([lat, lng], false).bindTooltip('starting point').addTo(map);
+  startLayer = pointMarker([lat, lng + lngShift], false).bindTooltip('starting point').addTo(map);
 
   const reachCount = features.filter(f => f.properties?.type === 'reach').length;
   const lengthKm = features.length ? features[features.length - 1].properties.dist_km : 0;
@@ -977,6 +992,8 @@ map.on('click', async (e) => {
   // wrap() keeps longitude in [-180, 180] after panning across the
   // antimeridian, where the map shows another copy of the world
   const clicked = e.latlng.wrap();
+  // How far away that copy is: 0, 360, -360...
+  const lngShift = Math.round((e.latlng.lng - clicked.lng) / 360) * 360;
   const lat = round4(clicked.lat);
   // The server takes longitudes strictly between -180 and 180, which a
   // click within 6 m of the antimeridian would round to
@@ -1022,9 +1039,9 @@ map.on('click', async (e) => {
   // isn't reported as a network error
   try {
     if (thisTask === 'flowpath') {
-      showFlowpath(lat, lng, data);
+      showFlowpath(lat, lng, lngShift, data);
     } else {
-      showWatershed(lat, lng, data);
+      showWatershed(lat, lng, lngShift, data);
     }
 
     // Re-apply any layers toggled off via the legend to the fresh layers

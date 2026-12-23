@@ -136,6 +136,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   in one piece, on the side of the point you gave, so its longitudes can run
   a little past 180 or -180. KML allows no such longitudes, so in a KML file
   it is cut at the meridian; GDAL used to stretch it around the globe.
+- The web app draws a watershed or flow path where you clicked, also after
+  panning across the 180° meridian, for example east from Russia to Chukotka.
+  It drew them on the usual copy of the world, 360° away, and the map flew
+  there.
 - Data version v5: the rasters now cover every unit catchment. Those for
   megabasin 35 ended at 180° and at 50° N, and were blank over a few islands,
   among them Wrangel Island. In 12 other megabasins (18, 25, 28, 29, 41, 52, 53,
